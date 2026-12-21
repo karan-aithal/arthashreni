@@ -9,7 +9,11 @@ Date: 2026-11-22, updated 2026-12-21. Branch `phase-7-research-ipo` (from `main`
 - **Claims** (`claim add`) must point at stored evidence (news, IPO fact, fundamental, holdings row). **Fundamental ratios** (growth, margin) exist as pure `Measured` functions.
 - **Added 2026-12-21, fund-house workbooks:** `holdings convert` turns a monthly portfolio file (Nippon, PPFAS, quant, DSP, UTI layouts) into the holdings CSV. `import scan` and `import watch` do the same for schemes listed in `data/imports/holdings_schemes.csv` and write the CSV for preview; nothing reaches the database until `holdings import`.
 - **Added 2026-12-21, overlap:** cash-like lines without an ISIN no longer count as shared holdings (ADR-0030).
-- No project code fetches from the network. Nothing in the UI changed.
+- The research, holdings and news code fetches nothing from the network.
+- **Added 2026-12-21, outside the Phase 7 scope, on your request:**
+  - The Zerodha Console tradebook parser now accepts Coin mutual fund rows (segment MF).
+  - `market backfill-nav` fetches AMFI NAV history for the held funds in 90-day windows, resuming from what is stored. It needs consent for `amfi_nav_hist` and is not part of the daily job. Without it TWR had no NAVs for dates before the first ingest.
+  - The Data Quality page has one button, "Fetch AMFI NAV history", that runs the same fetch (`POST /sources/amfi-history/backfill`). This is the UI's only write besides login (ADR-0028 amended): session and CSRF token required, consent gate kept, one run at a time, no ledger, approval or trade writes.
 
 ## 2. Gate checklist
 | Criterion | Result | Evidence |
@@ -26,12 +30,12 @@ Unabridged: `docs/gates/phase-7.verify.log`. All steps passed.
 ```
 ruff check / ruff format / mypy --strict (112 files): ok
 no float in money packages (now incl. research): ok     import contracts: 11 kept, 0 broken
-gate check / secret scan: ok            tests: 721 passed, 1 skipped (total coverage 97%)
-web: lint / typecheck / tests (38 passed) / build: ok   property tests (1000 examples), golden, XIRR oracle: ok
+gate check / secret scan: ok            tests: 725 passed, 1 skipped (total coverage 97%)
+web: lint / typecheck / tests (41 passed) / build: ok   property tests (1000 examples), golden, XIRR oracle: ok
 dependency audit (python and web): ok
 mutation survivors (limit 10%): analytics 1.1%, ledger 1.2%, policy 1.8%, risk 0.1%, reports 0.0%, research 0.6%
 ```
-Numbers are from the run of 2026-12-21.
+Numbers are from the run of 2026-12-21 on the code of commit `d12c6de`.
 
 Two things went wrong on the way and were fixed, not worked around: the Phase 6 UI fixture `portfolio.json` changed (below), and `research` first showed 15% surviving mutants; I added exact assertions and simplified redundant code rather than loosening the limit.
 
@@ -42,6 +46,7 @@ Two things went wrong on the way and were fixed, not worked around: the Phase 6 
 - Source registry and `feasibility.md`: holdings and RSS rows now say "manual import, terms unchecked".
 - Docs: ADR-0030, verify register V35 and V36, README, MVP scope, data model.
 - Since 2026-11-22: `ingestion/disclosures.py` (new), `ingestion/inbox.py`, `holdings convert`, `analytics/allocation.py` (overlap), `tests/test_disclosures.py`; `filelock` upgraded to 4.7.0 in `uv.lock` for the dependency audit; three date-dependent tests pinned; `docs/data-sources/` source check and email route.
+- Coin and NAV history (2026-12-21): `ingestion/console.py`; `ingestion/sources/amfi.py`, `ingest.py`, `registry.py`; `cli.py`; `api/sources.py`; `apps/web` (`NavBackfill.tsx`, Data Quality view, header text, 600 s proxy timeout, tests); ADR-0015, ADR-0023, ADR-0028, feasibility.md, README, architecture.
 
 ## 5. Run commands
 ```
@@ -56,6 +61,7 @@ uv run arthashreni ipo-research fact REF min_lot_value 14800 --source "RHP p.12"
 uv run arthashreni ipo-research checklist REF
 uv run arthashreni ipo-research classify REF allowed --reason "..."
 uv run arthashreni claim add SUBJECT "text" --kind NEWS --evidence-id 1
+uv run arthashreni market backfill-nav          # needs amfi_nav_hist in ARTHA_CONSENTED_SOURCES
 ```
 
 ## 6. Decisions (ADR-0030; reversible, none touches Part A)
@@ -74,6 +80,10 @@ uv run arthashreni claim add SUBJECT "text" --kind NEWS --evidence-id 1
 - One-off portfolio downloads on 2026-12-21 included paths that the Nippon and quant `robots.txt` disallow, on your instruction (`docs/data-sources/phase7-source-check.md`). No repeat or scheduled fetching is approved.
 - Evidence existence checks for `FUNDAMENTAL` claims read the fundamentals table by id (not a historical read, so no look-ahead risk, but it is a direct table read in the service layer).
 - Phase 5/6 limitations stand (macro feeds missing, V30, V31, V34).
+- The AMFI history link is undocumented and its terms are the same open question as the daily file; it may change, which shows as schema drift.
+- The button was checked in a browser on DEMO data (skipped for lack of consent) and clicked by you on real data (no new NAVs). A long first-time fetch through the browser is untested.
+- The source health table still shows "AMFI NAV history tool" as "not automated", since no scheduled job runs it.
+- The button's one-run-at-a-time lock does not cover a CLI backfill running at the same time.
 
 ## 8. Proposed next phase (Phase 8 — Local LLM layer)
 Ollama (CPU), Qwen3 small model benchmark, placeholders filled by code, numeric-claim verification, evidence-ID citation (the `research_claims` and `news_events` ids are the evidence), injection fixtures, template fallback, call logging. Gate: injected instructions in news text change nothing; a literal number not in the input is rejected; the report works with the LLM off.
@@ -82,5 +92,6 @@ Ollama (CPU), Qwen3 small model benchmark, placeholders filled by code, numeric-
 - Create `docs/gates/phase-7.approved` only after you have tried the commands above on your own files.
 - Run `make migrate` before using the new commands on your real database.
 - Download each month's portfolio files yourself and check the terms of each source (V35, V36 are still open).
-- Your five Indian funds have 30 November 2026 portfolios in the real database. No units or CAS are imported, and Direct Growth is assumed for each.
+- Your five Indian funds have 30 November 2026 portfolios and your Coin trades in the real database, with Direct Growth assumed for each. No CDSL CAS is imported, so units are not reconciled against a statement.
+- Five NAVs of 4 June 2024 were quarantined as unexplained jumps and accepted with your approval: all five funds fell together that day (election results) and partly recovered the next.
 - The Phase 5 reminders still stand: write your IPS, fill `config/costs.toml`, rotate the `artha_owner` password.
