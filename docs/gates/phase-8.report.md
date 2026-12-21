@@ -1,6 +1,6 @@
 # Phase 8 gate report — Local LLM layer
 
-Date: 2026-12-21. Part 1 is merged (PR #9, `88919f6`). The rest is on branch `phase-8-rest`, not committed or pushed. The agent stops here and waits for `docs/gates/phase-8.approved`; the agent never creates it.
+Date: 2026-12-21. Part 1 is merged (PR #9, `88919f6`). The rest is on branch `phase-8-rest`, pushed as PR #10. The agent stops here and waits for `docs/gates/phase-8.approved`; the agent never creates it.
 
 ## 1. Summary
 The phase plan says Ollama. On your instruction the server is LM Studio / llama.cpp on loopback instead (ADR-0031).
