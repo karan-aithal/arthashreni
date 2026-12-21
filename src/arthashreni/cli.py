@@ -9,7 +9,8 @@ from typing import Annotated, Any
 import typer
 from sqlalchemy import create_engine, text
 
-from arthashreni.cli_policy import APPS
+from arthashreni.cli_policy import APPS as POLICY_APPS
+from arthashreni.cli_research import APPS as RESEARCH_APPS
 from arthashreni.core.config import get_settings
 from arthashreni.core.logging import configure_logging
 from arthashreni.db.session import session_scope
@@ -36,7 +37,7 @@ for _name, _sub in (
     ("portfolio", portfolio_app),
 ):  # fmt: skip
     app.add_typer(_sub, name=_name)
-for _name, _sub in APPS:
+for _name, _sub in (*POLICY_APPS, *RESEARCH_APPS):
     app.add_typer(_sub, name=_name)
 
 log = logging.getLogger("arthashreni.cli")
@@ -514,6 +515,19 @@ def market_ingest(
     from arthashreni.ingestion.sources.ingest import run_daily
 
     _print_runs(run_daily(get_settings().dataset, date.today(), only=set(source or []) or None, force=force))
+
+
+@market_app.command("backfill-nav")
+def market_backfill_nav(
+    since: Annotated[
+        str | None, typer.Option("--from", help="Start date (YYYY-MM-DD). Default: what is still missing.")
+    ] = None,
+) -> None:
+    """Fetch mutual fund NAV history from AMFI (needs `amfi_nav_hist` in ARTHA_CONSENTED_SOURCES)."""
+    from arthashreni.ingestion.sources.ingest import backfill_nav
+
+    start = date.fromisoformat(since) if since else None
+    _print_runs(backfill_nav(get_settings().dataset, date.today(), since=start))
 
 
 @market_app.command("import-prices")

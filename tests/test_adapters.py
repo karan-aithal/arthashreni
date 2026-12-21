@@ -116,6 +116,33 @@ def test_amfi_keeps_only_held_schemes_and_parses_real_rows() -> None:
     ]
 
 
+def test_amfi_history_asks_for_the_window_and_keeps_only_held_schemes() -> None:
+    body = (
+        f"{amfi.HISTORY_HEADER}\r\n\r\nOpen Ended Schemes ( Equity )\r\n\r\nSome Mutual Fund\r\n"
+        "111;Held;Direct Plan;Growth;INF000000001;;10.5000;01-Apr-2024\r\n"
+        "222;Other;Direct Plan;Growth;INF000000002;;20.0000;01-Apr-2024\r\n"
+    )
+    asked: list[dict[str, str]] = []
+
+    def answer(r: httpx.Request) -> httpx.Response:
+        asked.append(dict(r.url.params))
+        return httpx.Response(200, content=body.encode())
+
+    h, _, _ = http_for(answer)
+    a = amfi.AmfiNavHistory(h, {"111"})
+    raw = a.fetch(Window(date(2024, 4, 1), date(2024, 6, 29)))
+    assert asked == [{"frmdt": "01-Apr-2024", "todt": "29-Jun-2024"}]
+    assert b"222" not in raw.body
+    (o,) = a.parse(raw)
+    assert isinstance(o, PriceObs)
+    assert (o.asset_ref, o.close, o.valid_at, o.price_type) == (
+        "AMFI:111",
+        D("10.5"),
+        date(2024, 4, 1),
+        "NAV",
+    )
+
+
 def test_amfi_header_change_is_schema_drift() -> None:
     old_format = (
         "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n"

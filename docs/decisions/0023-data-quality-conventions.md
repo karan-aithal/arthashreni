@@ -45,7 +45,7 @@ A derived calendar needs no holiday list: inside the span of dates observed (400
 
 **Fundamentals.** `valid_at` = period end. A row is visible to `as_of(valid_at, known_at)` when `recorded_at <= known_at` **and** `filed_at <= known_at` (a figure is not knowable before it is filed). More than 200 days between the period end and the query date reads `stale`. Concepts are a whitelist of nine statement lines ("download only what you need"); companyfacts is refreshed every 7 days.
 
-**AMFI storage.** AMFI's terms forbid storing "any significant portion" of the site (V6). The adapter validates the whole file, then keeps only the lines for held schemes; the stored raw payload is that excerpt. NAVAll.txt carries one date per fetch, so history comes from CAS or a manual CSV; days missed while the machine is off are not recoverable from AMFI.
+**AMFI storage.** AMFI's terms forbid storing "any significant portion" of the site (V6). The adapter validates the whole file, then keeps only the lines for held schemes; the stored raw payload is that excerpt. NAVAll.txt carries one date per fetch. Amended 2026-12-21: history, including days missed while the machine was off, comes from AMFI's history download (`DownloadNAVHistoryReport_Po.aspx?frmdt=&todt=`, 90 days per request) through `market backfill-nav`, on demand, with its own consent (`amfi_nav_hist`) and the same held-schemes-only excerpt. CAS and manual CSV remain fallbacks.
 
 **Raw payloads** go to `data/raw/<source>/<date>-<sha12>.<ext>` (mode 600, git-ignored under `data/`), with sha256 and path in `raw_payloads`.
 

@@ -24,7 +24,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <header className={styles.header}>
         <strong>ArthaShreni</strong>
         <span className={styles.dataset} data-dataset={dataset}>{dataset} data</span>
-        <span className={styles.ro}>Read-only. Nothing here places or changes a trade.</span>
+        <span className={styles.ro}>Nothing here places or changes a trade.</span>
       </header>
       <nav aria-label="Main" className={styles.nav}>
         <ul>

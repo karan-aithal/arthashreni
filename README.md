@@ -2,7 +2,7 @@
 
 Structured Wealth. Intelligent Decisions.
 
-Personal investment intelligence platform for one Indian investor: ledger, data quality, calculations, risk and policy engine, and a read-only web UI, built in gated phases. Decision support only; it never trades, never stores broker credentials and never sends your data anywhere without logged consent. Not investment advice.
+Personal investment intelligence platform for one Indian investor: ledger, data quality, calculations, risk and policy engine, and a web UI that shows the results, built in gated phases. Decision support only; it never trades, never stores broker credentials and never sends your data anywhere without logged consent. Not investment advice.
 
 **Status:** Phases 0 to 5 approved, plus the Phase 5 follow-ups (ADR-0029). Phase 6 (read-only UI) is built and waiting for `docs/gates/phase-6.approved`. Everything runs on synthetic DEMO data until you import real statements (allowed after the Phase 4 gate).
 
@@ -25,9 +25,11 @@ Personal investment intelligence platform for one Indian investor: ledger, data 
 - **Budget and policy:** one monthly budget (initially ₹10,000) across all asset classes, enforced in the database. SIPs are pre-committed, leftover cash goes to a reserve, and no personalised allocation exists without an approved IPS.
 - **Risk:** four risk levels, stress scenarios (not predictions) and de-duplicated alerts. A market fall never triggers a sale by itself.
 - **Monthly review:** a recommendation plus a template report, with no LLM. Every recommendation needs your approval, and nothing is executed.
-- **Web UI (read-only):** Overview, Portfolio, Transactions & Imports, Data Quality & Sources, Risk Monitor, Monthly Report.
+- **Web UI:** Overview, Portfolio, Transactions & Imports, Data Quality & Sources, Risk Monitor, Monthly Report. It only reads, except one button that fetches public AMFI NAV history (ADR-0028).
 
-Not built yet: research and IPO module (Phase 7), local LLM (Phase 8), approval workflow in the UI (Phase 9), SIP research (Phase 10).
+- **Research (Phase 7):** fund and ETF holdings files (look-through and overlap), official news files de-duplicated to one event, an IPO checklist read from the RHP with your classification, and research claims that cite stored evidence. All by CLI (`holdings`, `news`, `ipo-research`, `claim`); nothing is fetched automatically.
+
+Not built yet: local LLM (Phase 8), approval workflow in the UI (Phase 9), SIP research (Phase 10).
 
 ## Requirements
 
@@ -100,7 +102,7 @@ Your own settings live in files: `config/costs.toml` (platform fees; DEMO uses `
 
 ## Using it with the CLI
 
-Everything that changes data goes through the CLI. The UI only reads. `uv run arthashreni --help` lists all groups; add `--help` after any group.
+Everything that changes data goes through the CLI. The UI only reads, with one exception: the NAV history button on Data Quality & Sources. `uv run arthashreni --help` lists all groups; add `--help` after any group.
 
 | Group | Purpose |
 | --- | --- |

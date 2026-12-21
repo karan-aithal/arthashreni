@@ -217,6 +217,19 @@ def test_console_tradebook(tmp_path: Path, res: FakeResolver) -> None:
     assert any("no brokerage" in w for w in out.warnings)
 
 
+def test_console_tradebook_accepts_coin_mutual_fund_rows(tmp_path: Path, res: FakeResolver) -> None:
+    p = write_csv(
+        tmp_path / "tb.csv",
+        "symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,"
+        "order_id,order_execution_time",
+        "DEMO FUND,ZZMF00000001,2025-02-03,BSE,MF,,buy,false,9.999000,100.5,t1,o1,2025-02-03T00:00:00",
+    )
+    (row,) = console.parse_tradebook(p, res, "ACC").rows
+    txn = row.candidate
+    assert row.status == "NEW" and isinstance(txn, NewTxn) and txn.type is TxnType.BUY
+    assert txn.quantity == D("9.999") and txn.net_cash_orig == D("-1004.8995")
+
+
 def test_console_holdings(tmp_path: Path, res: FakeResolver) -> None:
     p = write_csv(
         tmp_path / "h.csv", "symbol,isin,quantity_available,average_price",

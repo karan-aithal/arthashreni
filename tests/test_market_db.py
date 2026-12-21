@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -17,6 +18,7 @@ from arthashreni.db.session import session_scope
 from arthashreni.dq import store
 from arthashreni.dq.health import source_health
 from arthashreni.dq.measured import QualityStatus
+from arthashreni.ingestion.sources.amfi import HISTORY_HEADER
 from arthashreni.ingestion.sources.contract import (
     Adapter,
     FundamentalObs,
@@ -28,6 +30,7 @@ from arthashreni.ingestion.sources.contract import (
     SourceUnavailable,
     Window,
 )
+from arthashreni.ingestion.sources.ingest import backfill_nav
 from arthashreni.ingestion.sources.registry import SPECS, sync_registry
 from arthashreni.ingestion.sources.runner import RunResult, run_adapter
 from arthashreni.ledger import assets as assets_mod
@@ -359,7 +362,7 @@ def test_stale_is_labelled_but_a_holiday_is_not_stale(world: dict[str, int]) -> 
     with session_scope("demo") as db:
         store.insert_price(db, asset_id=a, valid_at=date(2026, 11, 25), close=D("120"), currency="USD", price_type="CLOSE",
                            source_id="manual_prices")  # fmt: skip
-        known = datetime(2026, 12, 1, tzinfo=UTC)
+        known = NOW
         # Thursday 26 Nov was Thanksgiving: Wednesday's close is current for that day.
         assert price_as_of(db, a, date(2026, 11, 26), known).status is QualityStatus.OK
         # Friday 27 Nov was a trading day (early close) and has no price: stale, and said so.
@@ -371,7 +374,7 @@ def test_stale_is_labelled_but_a_holiday_is_not_stale(world: dict[str, int]) -> 
 
 def test_amfi_nav_staleness_uses_amfi_publication_days(world: dict[str, int]) -> None:
     mf = world["mf"]
-    known = datetime(2026, 12, 20, tzinfo=UTC)
+    known = NOW
     with session_scope("demo") as db:
         for d in ("2026-11-09", "2026-11-10"):  # the AMFI file lists NAVs on 10 Nov (a BSE holiday)
             store.insert_price(db, asset_id=mf, valid_at=date.fromisoformat(d), close=D("20"), currency="INR",
@@ -683,3 +686,40 @@ def test_every_zero_sbi_rate_is_quarantined_not_only_the_first(world: dict[str, 
     r = run(Fake("sbi_tt_archive", zeros))
     assert (r.stored, r.quarantined) == (4, 4)
     assert q("SELECT count(*) FROM fx_rates WHERE rate = 0 AND quality_status <> 'quarantined'")[0][0] == 0
+
+
+# ---- AMFI history backfill (kept last: it adds a mutual fund trade to the shared world) ------------
+
+
+def test_backfill_asks_90_days_at_a_time_then_only_for_what_is_missing(
+    world: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARTHA_CONSENTED_SOURCES", "amfi_nav_hist")
+    get_settings.cache_clear()
+    asked: list[tuple[str, str]] = []
+    status = 200
+
+    def answer(r: httpx.Request) -> httpx.Response:
+        start = r.url.params["frmdt"]
+        asked.append((start, r.url.params["todt"]))
+        row = f"777001;T MF;Direct Plan;Growth;INF000000001;;10.0;{start}"
+        return httpx.Response(status, content=f"{HISTORY_HEADER}\n{row}\n".encode())
+
+    def backfill() -> list[RunResult]:
+        return backfill_nav(
+            "demo", date(2026, 9, 15), transport=httpx.MockTransport(answer), sleep=lambda _: None
+        )
+
+    assert [r.status for r in backfill()] == ["SKIPPED"]  # no fund trade yet: nothing to ask for
+    with session_scope("demo") as db:
+        insert_transaction(db, NewTxn(asset_id=world["mf"], account_id=world["acc"], type=TxnType.BUY,
+                                      trade_date=date(2026, 5, 4), quantity=D(10), price=D("10"),
+                                      net_cash_inr=D(-100), net_cash_orig=D(-100), source_document="stmt"),
+                           fp=fingerprint("t", "backfill-1"))  # fmt: skip
+    assert [r.status for r in backfill()] == ["OK", "OK"]
+    assert asked == [("27-Apr-2026", "25-Jul-2026"), ("26-Jul-2026", "15-Sep-2026")]
+    asked.clear()
+    assert [r.status for r in backfill()] == ["OK"]
+    assert asked == [("26-Jul-2026", "15-Sep-2026")]  # resumes at the newest NAV held
+    status = 404
+    assert [r.status for r in backfill()] == ["FAILED"]

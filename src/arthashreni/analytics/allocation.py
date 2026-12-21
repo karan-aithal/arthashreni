@@ -1,6 +1,7 @@
 """Allocation, concentration, look-through and overlap (F1). Weights are fractions of the valued part
 of the portfolio; holdings with no usable value are excluded and the result is marked `estimated`."""
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,6 +14,9 @@ from arthashreni.dq.measured import Measured, QualityStatus, m_div, m_mul, m_sum
 
 Dimension = Literal["asset_class", "country", "currency", "sector", "market_cap", "holding"]
 UNKNOWN = "UNKNOWN"
+# lines without an ISIN are keyed "name:<normalised name>" (research.holdings); the cash-like ones are not
+# shared holdings. ponytail: word list, add a word when a fund house labels cash another way
+_CASH_KEY = re.compile(r"name:.*\b(cash|treps|repo|net current assets|net receivables?)\b")
 
 _KEYS: dict[Dimension, Callable[[HoldingValue], str]] = {
     "asset_class": lambda h: h.position.asset.asset_class,
@@ -102,12 +106,14 @@ def look_through(
     holdings: Sequence[HoldingValue],
     fund_holdings: FundHoldings,
     fund_classes: frozenset[str] = frozenset({"MF", "ETF_IN", "ETF_US", "GOLD_ETF", "SILVER_ETF"}),
+    stale_funds: frozenset[int] = frozenset(),
 ) -> LookThrough:
     """Exposure to underlying securities through funds, using their disclosed holdings where known.
 
     A fund with no holdings data is listed in `without_data`, never guessed; direct holdings count as
     themselves. Each exposure is `estimated` if any fund was missing data (shares are then of the whole
-    portfolio but understate what the unknown funds hold).
+    portfolio but understate what the unknown funds hold). Funds in `stale_funds` have a holdings file that is
+    out of date: their exposure is used but marked `stale`. A direct holding is keyed by ISIN when it has one.
     """
     valued, _ = split_valued(holdings)
     if not valued:
@@ -123,10 +129,11 @@ def look_through(
                 unknown.append(a.name)
                 continue
             for key, w in parts.items():
-                weight = Measured(w, QualityStatus.OK, h.value_inr.as_of, ("fund_holdings",))
+                status = QualityStatus.STALE if a.id in stale_funds else QualityStatus.OK
+                weight = Measured(w, status, h.value_inr.as_of, ("fund_holdings",))
                 exposure.setdefault(key, []).append(m_div(m_mul(h.value_inr, weight), total))
         else:
-            exposure.setdefault(a.name, []).append(m_div(h.value_inr, total))
+            exposure.setdefault(a.isin or a.name, []).append(m_div(h.value_inr, total))
     out: dict[str, Measured[Decimal]] = {}
     for key, parts_m in exposure.items():
         m = m_sum(parts_m)
@@ -141,11 +148,12 @@ def look_through(
 def overlap(
     a: Mapping[str, Decimal] | None, b: Mapping[str, Decimal] | None, as_of: datetime
 ) -> Measured[Decimal]:
-    """Overlap of two funds: the sum of the smaller weight of every common underlying (0 = none, 1 = same)."""
+    """Overlap of two funds: the sum of the smaller weight of every common underlying, cash lines excluded
+    (0 = none; a fund against itself gives its non-cash share)."""
     if not a or not b:
         return missing(as_of, "holdings data missing for one of the funds")
     return Measured(
-        sum((min(w, b[k]) for k, w in a.items() if k in b), Decimal(0)),
+        sum((min(w, b[k]) for k, w in a.items() if k in b and not _CASH_KEY.match(k)), Decimal(0)),
         QualityStatus.OK,
         as_of,
         ("fund_holdings",),

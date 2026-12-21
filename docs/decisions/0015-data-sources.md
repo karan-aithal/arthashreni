@@ -3,7 +3,7 @@
 Status: Accepted, 2026-11-11. Evidence in `docs/data-sources/feasibility.md`.
 
 ## Decision
-- **MF NAV:** AMFI `NAVAll.txt`, once per business day. Store only rows for held/watched schemes (AMFI terms forbid storing "any significant portion" of the site). History fallback: CAS NAVs.
+- **MF NAV:** AMFI `NAVAll.txt`, once per business day. Store only rows for held/watched schemes (AMFI terms forbid storing "any significant portion" of the site). History: AMFI's history download on demand (amended 2026-12-21, ADR-0023); fallback CAS NAVs.
 - **US EOD prices:** Tiingo free tier primary (1,000 requests/day, 50/hour, 500 symbols/month, internal use only); Alpha Vantage free tier (25 requests/day) as secondary. Personal API keys in `.env`, never committed. Data not redistributed.
 - **US fundamentals:** SEC EDGAR `companyfacts`, declared User-Agent with a contact email from `.env`, ≤ 10 req/s (we will use ≤ 2 req/s).
 - **Indian ETF/stock prices:** **no automated NSE/BSE download.** NSE Terms of Use prohibit automated data collection without written consent; BSE terms were not found to permit it. Use prices from CAS/Console statements plus manual CSV. Revisit if an official permitted channel is confirmed.

@@ -5,8 +5,13 @@ export does not name an account (Zerodha tradebook, INDmoney) go in a sub-folder
 account label, e.g. inbox/ZERODHA-KITE/tradebook.csv. PDFs need a password, so they are listed and
 imported with `arthashreni import file`. Processed files move to data/imports/processed/.
 This is a polling scan; the scheduler (Phase 3) calls it on a timer.
+
+Fund-house portfolio workbooks (.xlsx, .xls, .zip) are converted to holdings CSVs for the schemes listed in
+data/imports/holdings_schemes.csv (columns scheme,fund_ref). Nothing is written to the database: the
+investor checks each CSV and runs `holdings import` with the month-end date.
 """
 
+import re
 import shutil
 import time
 from collections.abc import Callable, Iterator
@@ -16,9 +21,13 @@ from pathlib import Path
 
 from arthashreni.core.config import Dataset
 from arthashreni.db.session import session_scope
+from arthashreni.ingestion.detect import detect_format
+from arthashreni.ingestion.disclosures import disclosure_csvs
 from arthashreni.ingestion.pipeline import preview_file
+from arthashreni.ingestion.tables import read_table
 
-SUPPORTED = {".csv", ".xlsx", ".pdf"}
+SUPPORTED = {".csv", ".xlsx", ".pdf", ".xls", ".zip"}
+SCHEMES_FILE = "holdings_schemes.csv"
 
 
 @dataclass(frozen=True)
@@ -27,6 +36,31 @@ class ScanItem:
     outcome: str  # PREVIEW | ALREADY_IMPORTED | NEEDS_INPUT | NEEDS_PASSWORD | ERROR
     message: str = ""
     batch_id: int | None = None
+
+
+def _disclosure(path: Path, rel: str, imports: Path) -> ScanItem | None:
+    """Holdings CSVs for the listed schemes in a fund-house workbook; None if it is not one of those."""
+    suffix = path.suffix.lower()
+    if suffix not in {".xlsx", ".xls", ".zip"} or (suffix == ".xlsx" and detect_format(path)):
+        return None
+    listed = imports / SCHEMES_FILE
+    rows = read_table(listed, {"scheme"}) if listed.is_file() else []
+    refs = {r["scheme"]: r.get("fund_ref", "") for r in rows if r["scheme"]}
+    found = disclosure_csvs(path, list(refs)) if refs else {}
+    if not found:
+        if suffix == ".xlsx":
+            return None  # the statement pipeline reports it as unrecognised
+        return ScanItem(rel, "NEEDS_INPUT", f"no scheme listed in {listed} is in this file")
+    out = imports / "holdings"
+    out.mkdir(parents=True, exist_ok=True)
+    commands = []
+    for scheme, csv_text in found.items():
+        slug = re.sub(r"[^a-z0-9]+", "-", scheme.casefold()).strip("-")
+        target = out / f"{path.stem}--{slug}.csv"
+        target.write_text(csv_text, encoding="utf-8")
+        ref = refs[scheme] or "<fund ISIN or AMFI:code>"
+        commands.append(f'arthashreni holdings import {ref} "{target}" --as-of <month end>')
+    return ScanItem(rel, "PREVIEW", "check, then run: " + " ; ".join(commands))
 
 
 def scan_inbox(dataset: Dataset, inbox: Path, processed: Path) -> list[ScanItem]:
@@ -42,13 +76,16 @@ def scan_inbox(dataset: Dataset, inbox: Path, processed: Path) -> list[ScanItem]
             continue
         account = path.parent.name if path.parent != inbox else None
         try:
-            with session_scope(dataset) as db:
-                res = preview_file(db, dataset, path, account=account)
+            item = _disclosure(path, rel, inbox.parent)
+            if item is None:
+                with session_scope(dataset) as db:
+                    res = preview_file(db, dataset, path, account=account)
+                item = ScanItem(rel, res.outcome, res.message, res.batch_id)
         except Exception as exc:  # one bad file must not stop the scan
             results.append(ScanItem(rel, "ERROR", f"{type(exc).__name__}: {exc}"))
             continue
-        results.append(ScanItem(rel, res.outcome, res.message, res.batch_id))
-        if res.outcome in {"PREVIEW", "ALREADY_IMPORTED"}:
+        results.append(item)
+        if item.outcome in {"PREVIEW", "ALREADY_IMPORTED"}:
             processed.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             shutil.move(path, processed / f"{stamp}-{path.name}")

@@ -7,6 +7,7 @@ Regenerate with `UPDATE_UI_FIXTURES=1 pytest tests/test_phase6_contract.py`."""
 import json
 import os
 import re
+from datetime import date
 from typing import Any
 
 import pytest
@@ -34,12 +35,21 @@ ENDPOINTS = {
 }
 
 
+class _FixtureDay(date):
+    """The day the UI fixtures describe: source freshness ("N days behind") is relative to today."""
+
+    @classmethod
+    def today(cls) -> "_FixtureDay":
+        return cls(2026, 11, 21)
+
+
 @pytest.fixture(scope="module")
 def client(ledger_db: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
     mp = pytest.MonkeyPatch()
     mp.setenv("ARTHA_RAW_DIR", str(tmp_path_factory.mktemp("raw")))
     mp.setenv("ARTHA_DATA_DIR", str(tmp_path_factory.mktemp("data")))
     get_settings.cache_clear()
+    mp.setattr("arthashreni.api.sources.date", _FixtureDay)
     seed_demo()
     load_demo_market()
     seed_demo_policy()
@@ -94,3 +104,15 @@ def test_ui_fixture_matches_the_api(client: TestClient, name: str) -> None:
 def test_the_ui_endpoints_are_read_only(client: TestClient) -> None:
     for path in ("/portfolio", "/risk", "/review", "/transactions", "/imports"):
         assert client.post(path).status_code in (403, 405)  # no CSRF token, and no POST handler anyway
+
+
+def test_nav_history_fetch_needs_csrf_and_consent(client: TestClient) -> None:
+    """ADR-0028: the one write. No consent is recorded here, so nothing leaves the machine."""
+    path = "/sources/amfi-history/backfill"
+    assert client.post(path).status_code == 403
+    assert client.post(path, headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    token = client.get("/auth/me").json()["csrf_token"]
+    r = client.post(path, headers={"X-CSRF-Token": token})
+    assert r.status_code == 200, r.text
+    assert [run["status"] for run in r.json()] == ["SKIPPED"]
+    assert TestClient(app).post(path).status_code == 401

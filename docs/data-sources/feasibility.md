@@ -9,7 +9,7 @@ Legend for **Automation**: `yes` = terms or official docs allow scripted access 
 | id | Source | Category | Automation | Auth | Free-tier / rate limit | Storage / redistribution | Priority | MVP |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `amfi_nav` | AMFI daily NAV file | MF NAV | yes (public file, personal non-commercial use) | none | 1 fetch/business day (our own limit) | personal use only; do not store a "significant portion"; no redistribution | 1 | yes |
-| `amfi_nav_hist` | AMFI NAV history tool | MF NAV history | manual (form, max 90 days per request, no direct URL) | none | — | same as above | 3 | yes (manual) |
+| `amfi_nav_hist` | AMFI NAV history tool | MF NAV history | on demand, `market backfill-nav` (direct link, max 90 days per request) | none | one request per 90 days, 5 s apart | same as above | 3 | yes (on demand) |
 | `cas_nav` | NAV/units in CAMS/KFintech CAS | MF NAV fallback | manual file | PDF password per import | — | personal | 2 | yes |
 | `sbi_tt_archive` | `sahilgupta/sbi-fx-ratekeeper` CSV | FX (SBI TT buy) | yes (public GitHub, MIT) | none | 1 fetch/day | MIT; data originates from SBI, unofficial | 1 (tax FX) | yes |
 | `fbil_ref` | FBIL USD/INR reference rate (provider: Frankfurter; series: FBIL) | FX (reference) | yes (Frankfurter public API, no key) | none | no daily/monthly cap; abuse rate-limited; we use 1 req/day | Frankfurter: provider data subject to FBIL terms (FBIL terms page unreadable) | 1 (analytics FX) | yes |
@@ -25,17 +25,17 @@ Legend for **Automation**: `yes` = terms or official docs allow scripted access 
 | `fred` | FRED API | US macro | yes | personal API key | no fixed number published; reasonable bandwidth | personal use; third-party copyrighted series need owner permission; attribution notice if distributed | 1 | later (Phase 5 risk) |
 | `rbi_dbie` | RBI DBIE (data.rbi.org.in) | IN macro | manual (Excel download; no official API found) | none | — | terms not found | 1 | later |
 | `mospi` | MOSPI | IN macro | not checked | — | — | — | 2 | later |
-| `fund_disclosures` | Fund-house monthly portfolio files | Fund holdings | not checked (per fund house, Phase 7) | — | — | — | 1 | later |
-| `issuer_etf_holdings` | US ETF issuer holdings files | ETF holdings | not checked (Phase 7) | — | — | — | 1 | later |
+| `fund_disclosures` | Fund-house monthly portfolio files | Fund holdings | not checked (per fund house, V35) | manual CSV | — | — | 1 | manual only |
+| `issuer_etf_holdings` | US ETF issuer holdings files | ETF holdings | not checked (V35) | manual CSV | — | — | 1 | manual only |
 | `sebi_nse_bse_ipo` | SEBI/NSE/BSE DRHP/RHP | IPO filings | manual download (NSE automation prohibited) | — | — | — | 1 | later |
-| `official_rss` | Official RSS feeds | News | not checked (Phase 7) | — | — | — | 1 | later |
+| `official_rss` | Official RSS feeds | News | not checked (V36) | manual file import | — | — | 1 | manual only |
 | `social` | Reddit, X, Discord | Social | out of scope | — | — | — | — | no |
 
 ## Evidence per source
 
 ### AMFI (`amfi_nav`, `amfi_nav_hist`)
 - Daily file: `https://portal.amfiindia.com/spages/NAVAll.txt`, linked from https://www.amfiindia.com/net-asset-value/nav-download (checked 2026-11-11).
-- History: same page; form-based, "a maximum period of 90 days at a time"; no direct URL given.
+- History: same page; form-based, "a maximum period of 90 days at a time". The page gave no direct URL on 2026-11-11; on 2026-12-21 `https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt=DD-Mon-YYYY&todt=DD-Mon-YYYY` returned semicolon text for all schemes. It is not a documented interface and may change (the adapter then reports schema drift). The portal serves no robots.txt (404).
 - Terms (https://www.amfiindia.com/terms-of-use, checked 2026-11-11): site licensed "for your personal and non-commercial use only"; "You shall not store electronically any significant portion of any part of the Site"; no public display/transmission/publication. Nothing specific about automated download.
 - Design consequence: one request per business day, keep only rows for held/watched schemes, never redistribute. Risk: the clause on storage is broad; if AMFI objects, fall back to CAS NAVs + manual. Recorded as an open legal-interpretation risk, not a blocker for personal use.
 
