@@ -12,11 +12,17 @@ function files(dir: string): string[] {
 
 describe("read-only UI", () => {
   const src = files("src");
-  it("sends no write request outside the login form", () => {
+  it("sends no write request outside the login form and the NAV history button", () => {
     for (const f of src) {
       const text = readFileSync(f, "utf8");
+      const writes = text.match(/method:\s*["'](POST|PUT|PATCH|DELETE)/gi) ?? [];
       if (f.endsWith(join("login", "page.tsx"))) continue;
-      expect(text, f).not.toMatch(/method:\s*["'](POST|PUT|PATCH|DELETE)/i);
+      if (f.endsWith(join("components", "NavBackfill.tsx"))) {
+        expect(writes).toHaveLength(1);
+        expect(text).toContain('fetch("/api/sources/amfi-history/backfill"');
+        continue;
+      }
+      expect(writes, f).toEqual([]);
     }
   });
   it("has no chat interface and no chart library (Phase 6 scope)", () => {

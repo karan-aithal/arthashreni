@@ -13,7 +13,7 @@ from sqlalchemy import text
 from arthashreni import __version__
 from arthashreni.core.config import Dataset, get_settings
 from arthashreni.db.session import session_scope
-from arthashreni.ingestion.sources.amfi import AmfiNav
+from arthashreni.ingestion.sources.amfi import AmfiNav, AmfiNavHistory
 from arthashreni.ingestion.sources.contract import Adapter, Window
 from arthashreni.ingestion.sources.fx import Fbil, SbiTt
 from arthashreni.ingestion.sources.http import Http
@@ -23,6 +23,7 @@ from arthashreni.ingestion.sources.sec import SecCompanyFacts
 from arthashreni.ingestion.sources.tiingo import Tiingo
 
 FUNDAMENTALS_EVERY_DAYS = 7  # companyfacts change only when a filing lands
+HISTORY_DAYS = 90  # AMFI's limit per history request
 LOOKBACK_DAYS = {
     "amfi_nav": 0,
     "sbi_tt_archive": 14,
@@ -160,4 +161,59 @@ def run_daily(
             continue
         window = (windows or {}).get(p.spec.id, p.window)
         results.append(run_adapter(dataset, p.adapter, window, offline=offline))
+    return results
+
+
+def _history_start(dataset: Dataset) -> date | None:
+    """The first day from which some fund in the ledger still lacks NAV history (None: no fund trades)."""
+    with session_scope(dataset) as db:
+        start: date | None = db.execute(
+            text(
+                """SELECT min(coalesce(h.newest, t.first - 7))
+                   FROM (SELECT asset_id, min(trade_date) AS first FROM transactions_effective
+                         GROUP BY asset_id) t
+                   JOIN ref.assets a ON a.id = t.asset_id AND a.amfi_code IS NOT NULL
+                   LEFT JOIN (SELECT asset_id, max(valid_at) AS newest FROM prices
+                              WHERE source_id = 'amfi_nav_hist' GROUP BY asset_id) h
+                     ON h.asset_id = t.asset_id"""
+            )
+        ).scalar()
+    return start
+
+
+def backfill_nav(
+    dataset: Dataset,
+    today: date,
+    *,
+    since: date | None = None,
+    transport: httpx.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[RunResult]:
+    """Fetch NAV history for the held funds, one request per 90 days. Stops at the first failed window."""
+    sid = AmfiNavHistory.source_id
+    codes = set(_targets(dataset)["amfi"])
+    with session_scope(dataset) as db:
+        sync_registry(db)
+    start = since or _history_start(dataset)
+    if not codes or start is None:
+        return [RunResult(sid, "SKIPPED", detail="no mutual fund trades in the ledger")]
+    adapter = AmfiNavHistory(
+        Http(
+            sid,
+            client=httpx.Client(transport=transport, follow_redirects=True),
+            min_interval=SPECS[sid].min_interval_seconds,
+            timeout=180.0,  # 90 days of every scheme is tens of MB
+            headers={"User-Agent": f"arthashreni/{__version__}"},
+            sleep=sleep,
+            on_call=partial(_log_call, dataset, sid),
+        ),
+        codes,
+    )
+    results: list[RunResult] = []
+    while start <= today:
+        end = min(start + timedelta(days=HISTORY_DAYS - 1), today)
+        results.append(run_adapter(dataset, adapter, Window(start, end)))
+        if results[-1].status != "OK":
+            break
+        start = end + timedelta(days=1)
     return results

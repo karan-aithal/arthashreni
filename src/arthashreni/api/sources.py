@@ -1,9 +1,14 @@
-"""Source health and the quarantine queue (read-only). Resolving items stays in the CLI: it needs a reason."""
+"""Source health, the quarantine queue and the AMFI history fetch.
 
+The fetch is the one write the web UI can ask for (ADR-0028). Resolving quarantined items stays in the CLI:
+it needs a reason.
+"""
+
+import threading
 from datetime import date, datetime
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from arthashreni.api.auth import RequireSession
@@ -11,8 +16,18 @@ from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.dq.health import source_health
 from arthashreni.dq.store import list_quarantine
+from arthashreni.ingestion.sources.ingest import backfill_nav
 
 router = APIRouter(tags=["data quality"])
+# ponytail: per-process lock; a CLI backfill running at the same time is not guarded
+_backfill_lock = threading.Lock()
+
+
+class RunOut(BaseModel):
+    status: str
+    stored: int
+    quarantined: int
+    detail: str
 
 
 class SourceOut(BaseModel):
@@ -60,3 +75,17 @@ def sources_health(_: RequireSession) -> HealthOut:
 def quarantine_queue(_: RequireSession, pending_only: bool = True) -> list[dict[str, Any]]:
     with session_scope() as db:
         return list_quarantine(db, pending_only=pending_only)
+
+
+@router.post("/sources/amfi-history/backfill")
+def amfi_history_backfill(_: RequireSession) -> list[RunOut]:
+    """Fetch public NAV history for the held funds. Consent and data-quality checks apply as in the CLI."""
+    if not _backfill_lock.acquire(blocking=False):
+        raise HTTPException(409, "a NAV history fetch is already running")
+    try:
+        results = backfill_nav(get_settings().dataset, date.today())
+    finally:
+        _backfill_lock.release()
+    return [
+        RunOut(status=r.status, stored=r.stored, quarantined=r.quarantined, detail=r.detail) for r in results
+    ]

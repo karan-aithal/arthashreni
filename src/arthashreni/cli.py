@@ -517,6 +517,19 @@ def market_ingest(
     _print_runs(run_daily(get_settings().dataset, date.today(), only=set(source or []) or None, force=force))
 
 
+@market_app.command("backfill-nav")
+def market_backfill_nav(
+    since: Annotated[
+        str | None, typer.Option("--from", help="Start date (YYYY-MM-DD). Default: what is still missing.")
+    ] = None,
+) -> None:
+    """Fetch mutual fund NAV history from AMFI (needs `amfi_nav_hist` in ARTHA_CONSENTED_SOURCES)."""
+    from arthashreni.ingestion.sources.ingest import backfill_nav
+
+    start = date.fromisoformat(since) if since else None
+    _print_runs(backfill_nav(get_settings().dataset, date.today(), since=start))
+
+
 @market_app.command("import-prices")
 def market_import_prices(csv_file: Path) -> None:
     """Manual price/NAV CSV: asset_ref,valid_at,close,currency,price_type (last resort, D1)."""

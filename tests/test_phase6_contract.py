@@ -104,3 +104,15 @@ def test_ui_fixture_matches_the_api(client: TestClient, name: str) -> None:
 def test_the_ui_endpoints_are_read_only(client: TestClient) -> None:
     for path in ("/portfolio", "/risk", "/review", "/transactions", "/imports"):
         assert client.post(path).status_code in (403, 405)  # no CSRF token, and no POST handler anyway
+
+
+def test_nav_history_fetch_needs_csrf_and_consent(client: TestClient) -> None:
+    """ADR-0028: the one write. No consent is recorded here, so nothing leaves the machine."""
+    path = "/sources/amfi-history/backfill"
+    assert client.post(path).status_code == 403
+    assert client.post(path, headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    token = client.get("/auth/me").json()["csrf_token"]
+    r = client.post(path, headers={"X-CSRF-Token": token})
+    assert r.status_code == 200, r.text
+    assert [run["status"] for run in r.json()] == ["SKIPPED"]
+    assert TestClient(app).post(path).status_code == 401

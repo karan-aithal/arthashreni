@@ -57,7 +57,7 @@ Single Python distribution `arthashreni`, source in `src/arthashreni/`. Each sub
 | `review` (module) | loads one dataset and runs `risk` and `policy` (`run_risk`, `monthly_review`); used by `api`, `cli`, `jobs` | `analytics`, `risk`, `policy`, `portfolio`, `db` | — | 5 |
 | `reports` | template-based monthly report (Markdown/PDF) | `core`, `policy`, `risk`, `analytics` | `ai` | 5 |
 | `api` | FastAPI app, auth, routers; thin layer over the packages above | all except `ai` internals | broker execution (none exists) | 1+ |
-| `apps/web` (Next.js, not a Python package) | read-only UI over the API: six pages, every number with status and as-of; talks only to `/api/*` proxied to FastAPI; sends no write request except login | the API over HTTP | anything that writes, chat, charts (until an ADR) | 6 |
+| `apps/web` (Next.js, not a Python package) | UI over the API, read-only except the AMFI NAV history button (ADR-0028): six pages, every number with status and as-of; talks only to `/api/*` proxied to FastAPI; sends no write request except login and that fetch | the API over HTTP | anything that writes, chat, charts (until an ADR) | 6 |
 | `jobs` | APScheduler definitions, run history, missed-run recovery | `ingestion`, `dq`, `risk`, `policy`, `reports` | — | 3+ |
 | `backtest` | SIP timing study (F4), walk-forward harness | `core`, `analytics`, `db.as_of` | market-data repositories/tables directly | 10 |
 | `research` | fundamentals, overlap, IPO tracker, news, claims | `core`, `db.as_of`, `analytics` | market-data repositories/tables directly | 7 |

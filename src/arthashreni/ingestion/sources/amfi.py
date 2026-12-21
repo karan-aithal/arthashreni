@@ -30,6 +30,17 @@ _MONTHS = {
 }
 
 
+HISTORY_URL = "https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx"
+HISTORY_HEADER = (
+    "Scheme Code;Scheme Name;Plan;Option;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;"
+    "Net Asset Value;Date"
+)
+
+
+def _amfi_date(d: date) -> str:
+    return f"{d.day:02d}-{list(_MONTHS)[d.month - 1]}-{d.year}"  # not %b: that follows the locale
+
+
 def parse_amfi_date(s: str) -> date:
     try:
         d, m, y = s.strip().split("-")
@@ -38,9 +49,9 @@ def parse_amfi_date(s: str) -> date:
         raise SchemaDrift(f"AMFI date {s!r} is not DD-Mon-YYYY") from exc
 
 
-def _rows(text: str) -> list[list[str]]:
+def _rows(text: str, header: str = HEADER) -> list[list[str]]:
     lines = [ln.strip() for ln in text.splitlines()]
-    if not lines or lines[0] != HEADER:
+    if not lines or lines[0] != header:
         raise SchemaDrift(f"AMFI header changed: {lines[0][:120] if lines else '(empty file)'!r}")
     rows = [ln.split(";") for ln in lines[1:] if ln.count(";") == 7]
     if not rows:
@@ -53,6 +64,7 @@ def _rows(text: str) -> list[list[str]]:
 
 class AmfiNav(Adapter):
     source_id = "amfi_nav"
+    header = HEADER
 
     def __init__(self, http: Http, amfi_codes: set[str]) -> None:
         self.http, self.codes = http, amfi_codes
@@ -66,7 +78,7 @@ class AmfiNav(Adapter):
 
     def parse(self, payload: RawPayload) -> list[Observation]:
         out: list[Observation] = []
-        for r in _rows(payload.body.decode("utf-8")) if payload.body.count(b"\n") else []:
+        for r in _rows(payload.body.decode("utf-8"), self.header) if payload.body.count(b"\n") else []:
             try:
                 nav = Decimal(r[6])
             except InvalidOperation as exc:
@@ -81,3 +93,20 @@ class AmfiNav(Adapter):
                 )
             )
         return out
+
+
+class AmfiNavHistory(AmfiNav):
+    """NAVs for a date range (AMFI allows 90 days per request). Same excerpt rule as the daily file.
+
+    The columns differ in the middle, but code (0), NAV (6) and date (7) sit where `parse` expects them.
+    """
+
+    source_id = "amfi_nav_hist"
+    header = HISTORY_HEADER
+
+    def fetch(self, window: Window) -> RawPayload:
+        span = {"frmdt": _amfi_date(window.start), "todt": _amfi_date(window.end)}
+        text = self.http.get(HISTORY_URL, params=span).decode("utf-8", errors="replace")
+        # fund-house and category headings carry no ";", so `_rows` drops them
+        keep = [self.header] + [";".join(r) for r in _rows(text, self.header) if r[0] in self.codes]
+        return RawPayload(self.source_id, datetime.now(UTC), window, "\n".join(keep).encode(), 200, "txt")
