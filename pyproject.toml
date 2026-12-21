@@ -173,6 +173,23 @@ forbidden_modules = ["arthashreni.db", "arthashreni.dq.store", "arthashreni.inge
                      "arthashreni.policy", "arthashreni.risk", "arthashreni.reports", "sqlalchemy",
                      "httpx", "requests", "urllib3", "ollama", "fastapi", "starlette", "flask"]
 
+[[tool.importlinter.contracts]]
+name = "nothing that computes or ingests numbers imports the LLM layer"
+type = "forbidden"
+source_modules = ["arthashreni.core", "arthashreni.db", "arthashreni.ledger", "arthashreni.ingestion",
+                  "arthashreni.dq", "arthashreni.analytics", "arthashreni.policy", "arthashreni.risk",
+                  "arthashreni.reports", "arthashreni.research"]
+forbidden_modules = ["arthashreni.ai"]
+
+[[tool.importlinter.contracts]]
+name = "ai only words results: no db, ledger, ingestion, policy, service layers, api, cli or web frameworks"
+type = "forbidden"
+source_modules = ["arthashreni.ai"]
+forbidden_modules = ["arthashreni.db", "arthashreni.ledger", "arthashreni.ingestion", "arthashreni.api",
+                     "arthashreni.cli", "arthashreni.cli_policy", "arthashreni.cli_research",
+                     "arthashreni.research_store", "arthashreni.portfolio", "arthashreni.review",
+                     "arthashreni.policy", "arthashreni.dq.store", "sqlalchemy", "fastapi", "starlette", "flask"]
+
 [tool.mutmut]
 source_paths = ["src/arthashreni/"]
 do_not_mutate = [
@@ -193,5 +210,5 @@ pytest_add_cli_args_test_selection = [
     "tests/test_xirr.py", "tests/test_lots.py", "tests/test_ledger_exact.py", "tests/test_ledger_properties.py",
     "tests/test_policy_envelope.py", "tests/test_policy_rules.py", "tests/test_policy_decision.py",
     "tests/test_risk.py", "tests/test_risk_exact.py", "tests/test_reports.py", "tests/test_classify.py",
-    "tests/test_policy_db.py", "tests/test_phase5_gate.py", "tests/test_research.py",
+    "tests/test_policy_db.py", "tests/test_phase5_gate.py", "tests/test_research.py", "tests/test_ai.py",
 ]

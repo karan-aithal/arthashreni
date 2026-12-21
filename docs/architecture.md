@@ -61,7 +61,7 @@ Single Python distribution `arthashreni`, source in `src/arthashreni/`. Each sub
 | `jobs` | APScheduler definitions, run history, missed-run recovery | `ingestion`, `dq`, `risk`, `policy`, `reports` | — | 3+ |
 | `backtest` | SIP timing study (F4), walk-forward harness | `core`, `analytics`, `db.as_of` | market-data repositories/tables directly | 10 |
 | `research` | fundamentals, overlap, IPO tracker, news, claims | `core`, `db.as_of`, `analytics` | market-data repositories/tables directly | 7 |
-| `ai` | Ollama client, prompts, numeric-claim and citation verification | `core`, read-only result schemas | `ledger`/`policy` write paths | 8 |
+| `ai` | client for a local LM Studio / llama.cpp server (ADR-0031), prompts, numeric-claim and citation verification | `core`, read-only result schemas | `ledger`/`policy` write paths | 8 |
 
 Rules that follow from the table:
 
