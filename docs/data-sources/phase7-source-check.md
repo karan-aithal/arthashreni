@@ -50,6 +50,22 @@ Checked 2026-11-22 by web search plus a direct fetch of a few pages. **This is a
 | EIA | `eia.gov/tools/rssfeeds` lists Today in Energy, What's New, testimony, presentations | search only | not read |
 | Bank of Korea | not searched | — | — |
 
+## Second pass: terms and robots.txt (fetched 2026-11-22)
+
+| Site | Result |
+| --- | --- |
+| PPFAS | Disclaimer: the user "may download materials, data etc. displayed on the Site for non-commercial and/or personal use only". No bot clause. robots.txt: `Disallow: /*.pdf$` for all agents; `/downloads/` and `.xlsx` not disallowed. Fortnightly debt portfolios are `.xlsx`/`.xls`; no monthly page seen |
+| Quant | Disclaimer: same wording as PPFAS. robots.txt: only `Disallow: /admin/`. Monthly page: `/downloads/Notice-of-Monthly-Fortnightly-Portfolio.aspx` (not fetched) |
+| Nippon India | Disclaimer page has no reuse or bot wording. Monthly portfolios are `.xls` (for example `/InvestorServices/FactsheetsDocuments/NIMF-MONTHLY-PORTFOLIO-31-Oct-26.xls`). robots.txt disallows the `/InvestorServices/Factsheets` prefix, which on a literal reading covers those paths: **do not automate** |
+| DSP | Terms (model summary, not verbatim): view, copy, download and print for personal, non-commercial use. robots.txt: `Disallow: /documents` |
+| UTI | robots.txt allows most paths; no terms page found |
+| AMFI | Terms: "You shall not store electronically any significant portion of any part of the Site." No file URL found. **Do not automate** |
+| NSE and NSE archives | Terms and robots.txt timed out twice; unread. **Do not automate** |
+
+- Conclusion: downloading by hand for personal use is allowed where terms were read; automated fetching is not clearly allowed anywhere and is blocked or unclear at PPFAS (PDFs), Nippon, AMFI and NSE. No downloader is built.
+- The 10-day rule: search summaries of SEBI circulars say AMCs must publish the portfolio on their site and AMFI's (downloadable spreadsheet) and email it to registered holders within 10 days of month end. Not read from the 2026 regulations.
+- Email route: see [email-route.md](email-route.md).
+
 ## What this means
 
 - Nothing changes in the code. Holdings and news stay manual imports. **V35 and V36 stay open.**
