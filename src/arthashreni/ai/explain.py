@@ -39,16 +39,18 @@ def explain(payload: Payload, template: str, model: Model | None, log: Callable[
     if model is None:
         return Explanation(template, "template", "no model configured")
     system, prompt = build(payload)
-    digest = hashlib.sha256(f"{system}\0{prompt}".encode()).hexdigest()
-    note = ""
+    note = retry = ""
     for _ in range(ATTEMPTS):
         try:
-            output = model.generate(system, prompt)
+            output = model.generate(system, prompt + retry)
         except LLMUnavailable as exc:
             return Explanation(template, "template", f"model unavailable: {exc}")
         rendered, problems = check(output, payload)
+        digest = hashlib.sha256(f"{system}\0{prompt}{retry}".encode()).hexdigest()
         log(Call(model.name, PROMPT_VERSION, digest, output, not problems, tuple(problems)))
         if not problems:
             return Explanation(rendered, "llm")
         note = "; ".join(problems[:3])
+        # at temperature 0 the same prompt gives the same answer, so say what was wrong
+        retry = f"\n\nYour last answer was rejected: {note}. Write it again and follow every rule."
     return Explanation(template, "template", f"model text rejected: {note}")

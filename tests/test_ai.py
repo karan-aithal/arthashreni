@@ -176,6 +176,64 @@ def test_a_broken_server_is_unavailable(response: httpx.Response) -> None:
         _client(lambda _: response).generate("s", "u")
 
 
+def test_embed_sends_every_text_and_returns_the_vectors_in_order() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content), url=str(request.url))
+        return httpx.Response(200, json={"data": [{"embedding": [1.0]}, {"embedding": [2.0]}]})
+
+    assert _client(handler).embed(["a", "b"]) == [[1.0], [2.0]]
+    assert seen == {"url": "http://127.0.0.1:1234/v1/embeddings", "model": "qwen", "input": ["a", "b"]}
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ({"data": [{"embedding": [1.0]}]}, "1 vectors for 2 texts"),
+        ({"data": [{}]}, "embedding"),
+        ({}, "data"),
+        ({"data": None}, "not iterable"),
+    ],
+)
+def test_a_bad_embedding_answer_is_unavailable(body: dict[str, Any], message: str) -> None:
+    with pytest.raises(LLMUnavailable, match=message):
+        _client(lambda _: httpx.Response(200, json=body)).embed(["a", "b"])
+
+
+def test_quantization_is_read_from_the_model_listing() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, json={"quantization": "Q4_K_M"})
+
+    assert _client(handler).quantization() == "Q4_K_M"
+    assert seen == ["http://127.0.0.1:1234/api/v0/models/qwen"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(404, json={"quantization": "Q4_K_M"}),
+        httpx.Response(200, json={}),
+        httpx.Response(200, json=[1]),
+        httpx.Response(200, content=b"oops"),
+    ],
+)
+def test_quantization_is_unknown_on_any_other_server(response: httpx.Response) -> None:
+    assert _client(lambda _: response).quantization() == "unknown"
+
+
+def test_a_banned_word_is_rejected_as_a_whole_word_in_any_case() -> None:
+    payload = Payload(facts={}, evidence={"c": ""}, banned=("sell", "exit"))
+    assert check("SELL now, then Exit [E:c].", payload)[1] == [
+        "advice not in the recommendation: sell",
+        "advice not in the recommendation: exit",
+    ]
+    assert check("A bestseller and an existing plan [E:c].", payload)[1] == []
+
+
 @pytest.mark.parametrize("url", ["http://api.example.com/v1", "http://192.168.1.5:1234/v1", "file:///tmp/x"])
 def test_only_a_loopback_model_server_is_allowed(url: str) -> None:
     with pytest.raises(ValueError, match="local"):
@@ -246,7 +304,12 @@ def test_the_model_gets_the_built_prompt_and_every_problem_is_logged() -> None:
     model = Scripted(bad, bad)
     calls: list[Call] = []
     out = explain(PAYLOAD, TEMPLATE, model, calls.append)
-    assert model.asked == [build(PAYLOAD), build(PAYLOAD)]
+    system, prompt = build(PAYLOAD)
+    feedback = (
+        f"\n\nYour last answer was rejected: {'; '.join(found[:3])}. Write it again and follow every rule."
+    )
+    assert model.asked == [(system, prompt), (system, prompt + feedback)]
+    assert calls[0].inputs_sha256 != calls[1].inputs_sha256
     assert [c.problems for c in calls] == [found, found]
     assert out.note == "model text rejected: " + "; ".join(found[:3])
 

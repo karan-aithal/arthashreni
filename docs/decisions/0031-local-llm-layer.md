@@ -15,4 +15,12 @@ Every sentence cites a known evidence id. Placeholders must be known. Any litera
 The checks cover numbers and citations, **not meaning**. In a smoke test the model called the market risk level the investor's "risk profile"; labelling each fact fixed that case, but a cited sentence can still be wrong. Model text must therefore stay next to the template report, never replace it, and can never change a recommendation: import contracts stop every computing package from importing `ai`.
 
 ## Consequences
-`ai` joins the no-float, coverage and mutation gates. Still to build for the Phase 8 gate: the persistent inference log (`llm_calls`), embeddings and retrieval with provenance, the CLI command, the benchmark report and the fixture-month gate test.
+`ai` joins the no-float, coverage and mutation gates.
+
+## Additions (rest of Phase 8)
+- `assistant.py` is the only bridge: it runs after the decision, and import contracts stop computing and ingesting packages from importing it or `ai`.
+- **Trade words.** Injected text can make a model say "sell everything" with no number and a valid citation. A sentence with a sell or buy word is rejected unless the recommendation itself has a `reduce` or `accumulate` line; "cancel", "panic" and "guaranteed" are always rejected. This is a word list, not an understanding of meaning.
+- **Retrieval** covers stored news only. Vectors are `real[]` and cosine similarity is computed in SQL, so there is no extension and no vector store. A news item enters the prompt with its date and URL; numbers in it are not quotable.
+- **Retry.** At temperature 0 the same prompt gives the same answer, so the one regeneration carries the rejection reasons.
+- **Prompt version 2.** Version 1 showed an example id that is not in any payload; the model copied it and all 12 answers were rejected.
+- Benchmark on the target machine: `docs/benchmarks/phase-8-llm.md`.
