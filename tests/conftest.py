@@ -21,6 +21,7 @@ from arthashreni.core.config import get_settings
 from arthashreni.db.session import dispose_engines
 
 os.environ.setdefault("ARTHA_NOTIFY", "off")  # tests never pop up real desktop notifications
+os.environ.setdefault("ARTHA_CONSENTED_SOURCES", "")  # nor inherit the sources consented to in .env
 URL_VARS = ("ARTHA_DB_OWNER_URL", "ARTHA_DB_DEMO_URL", "ARTHA_DB_REAL_URL")
 
 
