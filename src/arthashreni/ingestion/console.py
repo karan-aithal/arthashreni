@@ -2,8 +2,8 @@
 
 ASSUMED FORMAT (verify against a real export; open item V14 in docs/verify-register.md):
 tradebook columns symbol, isin, trade_date, exchange, segment, series, trade_type, quantity, price,
-trade_id, order_id; holdings columns symbol, isin, quantity_available, average_price. Coin mutual-fund
-orders are not covered until a sample file confirms where they appear.
+trade_id, order_id; holdings columns symbol, isin, quantity_available, average_price. The tradebook layout
+is confirmed for Coin mutual-fund orders (segment MF); equity and holdings exports are still assumed.
 """
 
 from datetime import date
@@ -28,20 +28,21 @@ from arthashreni.ledger.models import NewStatementHolding
 TRADEBOOK_REQUIRED = {"isin", "trade_date", "trade_type", "quantity", "price", "trade_id"}
 HOLDINGS_REQUIRED = {"isin", "quantity_available", "average_price"}
 _SIDES = {"buy": "BUY", "sell": "SELL"}
+_SEGMENTS = {"EQ", "MF"}
 
 
 def parse_tradebook(path: Path, resolver: Resolver, account: str) -> ParsedFile:
     out = ParsedFile("ZERODHA_CONSOLE")
     out.warnings.append(
-        "Tradebook has no brokerage or charges; fees are recorded as 0, so cost basis excludes them. "
-        "Format is assumed (V14)."
+        "Tradebook has no brokerage, charges or stamp duty; fees are recorded as 0, "
+        "so cost basis excludes them. Format of equity rows is assumed (V14)."
     )
     for i, raw in enumerate(read_table(path, TRADEBOOK_REQUIRED), start=1):
 
         def build(r: dict[str, str] = raw) -> tuple[tuple[object, ...], BaseModel]:
             segment = r.get("segment", "EQ").strip().upper() or "EQ"
-            if segment != "EQ":
-                raise ImportRowError(f"segment {segment!r} is not supported (equity delivery only)")
+            if segment not in _SEGMENTS:
+                raise ImportRowError(f"segment {segment!r} is not supported (equity delivery or mutual fund)")
             side = _SIDES.get(r["trade_type"].strip().lower())
             if side is None:
                 raise ImportRowError(f"unknown trade_type {r['trade_type']!r}")
