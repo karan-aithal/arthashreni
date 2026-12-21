@@ -7,6 +7,7 @@ Regenerate with `UPDATE_UI_FIXTURES=1 pytest tests/test_phase6_contract.py`."""
 import json
 import os
 import re
+from datetime import date
 from typing import Any
 
 import pytest
@@ -34,12 +35,21 @@ ENDPOINTS = {
 }
 
 
+class _FixtureDay(date):
+    """The day the UI fixtures describe: source freshness ("N days behind") is relative to today."""
+
+    @classmethod
+    def today(cls) -> "_FixtureDay":
+        return cls(2026, 11, 21)
+
+
 @pytest.fixture(scope="module")
 def client(ledger_db: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
     mp = pytest.MonkeyPatch()
     mp.setenv("ARTHA_RAW_DIR", str(tmp_path_factory.mktemp("raw")))
     mp.setenv("ARTHA_DATA_DIR", str(tmp_path_factory.mktemp("data")))
     get_settings.cache_clear()
+    mp.setattr("arthashreni.api.sources.date", _FixtureDay)
     seed_demo()
     load_demo_market()
     seed_demo_policy()

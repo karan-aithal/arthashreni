@@ -359,7 +359,7 @@ def test_stale_is_labelled_but_a_holiday_is_not_stale(world: dict[str, int]) -> 
     with session_scope("demo") as db:
         store.insert_price(db, asset_id=a, valid_at=date(2026, 11, 25), close=D("120"), currency="USD", price_type="CLOSE",
                            source_id="manual_prices")  # fmt: skip
-        known = datetime(2026, 12, 1, tzinfo=UTC)
+        known = NOW
         # Thursday 26 Nov was Thanksgiving: Wednesday's close is current for that day.
         assert price_as_of(db, a, date(2026, 11, 26), known).status is QualityStatus.OK
         # Friday 27 Nov was a trading day (early close) and has no price: stale, and said so.
@@ -371,7 +371,7 @@ def test_stale_is_labelled_but_a_holiday_is_not_stale(world: dict[str, int]) -> 
 
 def test_amfi_nav_staleness_uses_amfi_publication_days(world: dict[str, int]) -> None:
     mf = world["mf"]
-    known = datetime(2026, 12, 20, tzinfo=UTC)
+    known = NOW
     with session_scope("demo") as db:
         for d in ("2026-11-09", "2026-11-10"):  # the AMFI file lists NAVs on 10 Nov (a BSE holiday)
             store.insert_price(db, asset_id=mf, valid_at=date.fromisoformat(d), close=D("20"), currency="INR",
