@@ -15,7 +15,9 @@ from arthashreni.analytics.allocation import overlap
 from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.dq.measured import QualityStatus, day_stamp, with_status
+from arthashreni.ingestion.disclosures import disclosure_to_csv
 from arthashreni.ledger.assets import resolve_asset
+from arthashreni.research.holdings import HoldingsError
 from arthashreni.research.ipo import REQUIRED_FACTS, missing_facts
 
 holdings_app = typer.Typer(no_args_is_help=True, help="Fund and ETF holdings files (look-through).")
@@ -52,6 +54,23 @@ def holdings_import(
         except rs.ResearchError as exc:
             _fail(str(exc))
     typer.echo(f"{n} holdings stored for {a.name} as of {as_of}")
+
+
+@holdings_app.command("convert")
+def holdings_convert(
+    file: Path,
+    scheme: Annotated[str, typer.Argument(help="Fund name as printed in the file.")],
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="Write the CSV here.")] = None,
+) -> None:
+    """Turn a fund house's monthly portfolio workbook into the CSV that `holdings import` reads."""
+    try:
+        csv_text = disclosure_to_csv(file, scheme)
+    except (HoldingsError, OSError) as exc:
+        _fail(str(exc))
+    if out:
+        out.write_text(csv_text, encoding="utf-8")
+    else:
+        typer.echo(csv_text, nl=False)
 
 
 @holdings_app.command("overlap")
