@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from arthashreni.cli import app
 from arthashreni.ingestion.disclosures import CASH_LINE, disclosure_to_csv
+from arthashreni.ingestion.inbox import scan_inbox
 from arthashreni.research.holdings import HoldingsError
 
 HEAD = ["Name of the Instrument", "ISIN", "% to Net\n Assets"]
@@ -109,3 +110,30 @@ def test_cli_convert(tmp_path: Path) -> None:
     bad = save(tmp_path, "f.csv.bak", b"plain text")
     r = CliRunner().invoke(app, ["holdings", "convert", str(bad), "Example Fund"])
     assert r.exit_code == 1 and "not an .xlsx" in r.output
+
+
+def test_inbox_previews_listed_schemes_without_touching_the_database(tmp_path: Path) -> None:
+    inbox, processed = tmp_path / "inbox", tmp_path / "processed"
+    inbox.mkdir()
+    (tmp_path / "holdings_schemes.csv").write_text(
+        "scheme,fund_ref\nExample Fund,INF000A01011\nSecond Fund,\n"
+    )
+    rows = [["Example Fund"], HEAD, ["Alpha Ltd", A, 100], ["TOTAL : Example Fund"]]
+    rows += [["Second Fund"], HEAD, ["Beta Ltd", B, 100], ["TOTAL : Second Fund"]]
+    save(inbox, "house.xlsx", book(rows))
+    other = [["Unlisted Fund"], HEAD, ["Alpha Ltd", A, 100], ["GRAND TOTAL"]]
+    with zipfile.ZipFile(inbox / "unlisted.zip", "w") as z:
+        z.writestr("p.xlsx", book(other))
+    save(inbox, "cut.xls", book([["Example Fund"], HEAD, ["Alpha Ltd", A, 100]]))
+
+    items = {i.file: i for i in scan_inbox("demo", inbox, processed)}
+
+    assert items["house.xlsx"].outcome == "PREVIEW"
+    assert "holdings import INF000A01011 " in items["house.xlsx"].message
+    assert "holdings import <fund ISIN or AMFI:code> " in items["house.xlsx"].message
+    written = sorted(p.name for p in (tmp_path / "holdings").iterdir())
+    assert written == ["house--example-fund.csv", "house--second-fund.csv"]
+    assert items["unlisted.zip"].outcome == "NEEDS_INPUT"
+    assert items["cut.xls"].outcome == "ERROR" and "truncated" in items["cut.xls"].message
+    assert sorted(p.name for p in inbox.iterdir()) == ["cut.xls", "unlisted.zip"]
+    assert len(list(processed.iterdir())) == 1

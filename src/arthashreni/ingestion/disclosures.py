@@ -102,28 +102,54 @@ def _block(rows: Sequence[Cells], start: int, scheme: str) -> list[tuple[str, st
     return None
 
 
-def _find(path: Path, scheme: str) -> list[tuple[str, str, Decimal]]:
-    found: list[list[tuple[str, str, Decimal]]] = []
+def _find(path: Path, schemes: set[str]) -> dict[str, list[list[tuple[str, str, Decimal]]]]:
+    """Every portfolio table of each scheme key, reading the file once however many are asked for."""
+    found: dict[str, list[list[tuple[str, str, Decimal]]]] = {s: [] for s in schemes}
     for data in _workbooks(path):
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         try:
             for ws in wb.worksheets:
                 rows = [tuple(r) for r in ws.iter_rows()]
+                done: set[str] = set()
                 for i, row in enumerate(rows):
-                    if any(_scheme_key(c.value) == scheme for c in row):
+                    for scheme in ({_scheme_key(c.value) for c in row} & schemes) - done:
                         block = _block(rows, i, scheme)
                         if block:
-                            found.append(block)
-                            break
+                            found[scheme].append(block)
+                            done.add(scheme)
         finally:
             wb.close()
-    if len(found) != 1:
-        raise HoldingsError(f"{len(found)} portfolio tables for {scheme!r} in {path.name}, need exactly 1")
-    return found[0]
+    return found
 
 
 def disclosure_to_csv(path: Path, scheme: str) -> str:
-    """The holdings template for one scheme, already validated by the same rules as `holdings import`.
+    """The holdings template for one scheme; the file must contain it."""
+    found = disclosure_csvs(path, [scheme])
+    if scheme not in found:
+        raise HoldingsError(f"0 portfolio tables for {_scheme_key(scheme)!r} in {path.name}, need exactly 1")
+    return found[scheme]
+
+
+def disclosure_csvs(path: Path, schemes: Sequence[str]) -> dict[str, str]:
+    """The holdings template for each of `schemes` that the file contains; the others are absent.
+
+    One bad table rejects the whole call, so a file is never half converted.
+    """
+    tables = _find(path, {_scheme_key(s) for s in schemes})
+    out: dict[str, str] = {}
+    for scheme in schemes:
+        found = tables[_scheme_key(scheme)]
+        if len(found) > 1:
+            raise HoldingsError(
+                f"{len(found)} portfolio tables for {scheme!r} in {path.name}, need exactly 1"
+            )
+        if found:
+            out[scheme] = _to_csv(found[0])
+    return out
+
+
+def _to_csv(lines: list[tuple[str, str, Decimal]]) -> str:
+    """Validated by the same rules as `holdings import`.
 
     Lines sharing an ISIN are summed. Lines without one are netted into a single cash line; if that net is
     negative (payables exceed cash) it is left out, and the 100% +/- 1 check still bounds what was dropped.
@@ -131,7 +157,7 @@ def disclosure_to_csv(path: Path, scheme: str) -> str:
     weights: dict[str, Decimal] = {}
     names: dict[str, str] = {}
     cash = Decimal(0)
-    for isin, name, pct in _find(path, _scheme_key(scheme)):
+    for isin, name, pct in lines:
         if not isin:
             cash += pct
             continue
