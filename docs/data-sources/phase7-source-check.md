@@ -66,6 +66,20 @@ Checked 2026-11-22 by web search plus a direct fetch of a few pages. **This is a
 - The 10-day rule: search summaries of SEBI circulars say AMCs must publish the portfolio on their site and AMFI's (downloadable spreadsheet) and email it to registered holders within 10 days of month end. Not read from the 2026 regulations.
 - Email route: see [email-route.md](email-route.md).
 
+## One-off downloads (2026-12-21, at the investor's request)
+
+No downloader was built into the repo; these were single requests (`curl` or Playwright) into `data/imports/inbox/`, for personal use.
+
+| AMC | Result |
+| --- | --- |
+| PPFAS | Saved the Flexi Cap month-end `.xlsx` (30 Nov 2026) from `amc.ppfas.com/downloads/portfolio-disclosure/2026/` |
+| DSP | Saved the month-end `.zip` (30 Nov 2026, equity and debt `.xlsx`) from `dspim.com/media/pages/mandatory-disclosures/portfolio-disclosures/` |
+| Quant | Saved `quant_Small_Cap_Fund_30_Nov_2026.xlsx` with Playwright driving Chrome. The file is under `/Admin/disclouser/`; robots.txt disallows `/admin/`. The investor asked for Playwright after being told this |
+| Nippon India | Saved `NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls` with Playwright, on the same instruction; robots.txt disallows the `/InvestorServices/Factsheets` prefix |
+| UTI | Saved the consolidated November `.zip` from the link returned by the page at `/downloads/consolidate-all-portfolio-disclosure`. No terms page was found |
+
+These were one-off personal downloads. No scheduled or repeat fetching is approved by this record.
+
 ## What this means
 
 - Nothing changes in the code. Holdings and news stay manual imports. **V35 and V36 stay open.**
