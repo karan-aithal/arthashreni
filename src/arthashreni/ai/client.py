@@ -4,6 +4,7 @@ Only loopback addresses are accepted: portfolio figures go into the prompt and m
 """
 
 import re
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -30,6 +31,7 @@ class LocalModel:
         if url.scheme != "http" or url.hostname not in LOOPBACK:
             raise ValueError("the model server must be local (http on 127.0.0.1)")
         self.name = name
+        self._root = f"{url.scheme}://{url.netloc}"
         self._max_tokens = max_tokens
         self._client = httpx.Client(
             base_url=base_url,
@@ -50,9 +52,37 @@ class LocalModel:
             "chat_template_kwargs": {"enable_thinking": False},
         }
         try:
-            response = self._client.post("chat/completions", json=body)
-            response.raise_for_status()
-            text = response.json()["choices"][0]["message"]["content"]
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+            text = self._post("chat/completions", body)["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
             raise LLMUnavailable(str(exc)) from exc
         return THINKING.sub("", text or "").strip()
+
+    def embed(self, texts: list[str]) -> list[Any]:
+        """One vector per text, passed through as received (the database does the arithmetic)."""
+        try:
+            vectors = [
+                item["embedding"]
+                for item in self._post("embeddings", {"model": self.name, "input": texts})["data"]
+            ]
+        except (KeyError, TypeError) as exc:
+            raise LLMUnavailable(str(exc)) from exc
+        if len(vectors) != len(texts):
+            raise LLMUnavailable(f"{len(vectors)} vectors for {len(texts)} texts")
+        return vectors
+
+    def quantization(self) -> str:
+        """As LM Studio reports it, for the inference log; "unknown" from any other server."""
+        try:
+            response = self._client.get(f"{self._root}/api/v0/models/{self.name}")
+            response.raise_for_status()
+            return str(response.json()["quantization"])
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return "unknown"
+
+    def _post(self, path: str, body: dict[str, Any]) -> Any:
+        try:
+            response = self._client.post(path, json=body)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise LLMUnavailable(str(exc)) from exc

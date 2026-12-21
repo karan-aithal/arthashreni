@@ -179,7 +179,7 @@ type = "forbidden"
 source_modules = ["arthashreni.core", "arthashreni.db", "arthashreni.ledger", "arthashreni.ingestion",
                   "arthashreni.dq", "arthashreni.analytics", "arthashreni.policy", "arthashreni.risk",
                   "arthashreni.reports", "arthashreni.research"]
-forbidden_modules = ["arthashreni.ai"]
+forbidden_modules = ["arthashreni.ai", "arthashreni.assistant"]
 
 [[tool.importlinter.contracts]]
 name = "ai only words results: no db, ledger, ingestion, policy, service layers, api, cli or web frameworks"
@@ -187,7 +187,7 @@ type = "forbidden"
 source_modules = ["arthashreni.ai"]
 forbidden_modules = ["arthashreni.db", "arthashreni.ledger", "arthashreni.ingestion", "arthashreni.api",
                      "arthashreni.cli", "arthashreni.cli_policy", "arthashreni.cli_research",
-                     "arthashreni.research_store", "arthashreni.portfolio", "arthashreni.review",
+                     "arthashreni.research_store", "arthashreni.portfolio", "arthashreni.review", "arthashreni.assistant",
                      "arthashreni.policy", "arthashreni.dq.store", "sqlalchemy", "fastapi", "starlette", "flask"]
 
 [tool.mutmut]
@@ -201,7 +201,7 @@ do_not_mutate = [
     "src/arthashreni/ledger/repository.py", "src/arthashreni/ledger/models.py",
     "src/arthashreni/risk/store.py",
     "src/arthashreni/review.py", "src/arthashreni/cli_policy.py",
-    "src/arthashreni/research_store.py", "src/arthashreni/cli_research.py",
+    "src/arthashreni/research_store.py", "src/arthashreni/cli_research.py", "src/arthashreni/assistant.py",
 ]
 also_copy = ["tests/", "demo/", "config/", "alembic.ini", "migrations/", "docs/", "scripts/", ".env"]
 pytest_add_cli_args = ["-p", "no:cacheprovider", "--no-cov", "--allow-hosts=127.0.0.1,::1"]

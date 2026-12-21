@@ -316,6 +316,39 @@ def review_run(
     typer.echo(md)
 
 
+@review_app.command("explain")
+def review_explain(
+    period: Annotated[str | None, typer.Option(help="Month, e.g. 2026-11-01")] = None,
+    on: Annotated[str | None, typer.Option("--date")] = None,
+    url: Annotated[str | None, typer.Option(help="Local model server; default ARTHA_LLM_URL.")] = None,
+) -> None:
+    """The monthly report plus a checked explanation by the local model. Only the model call log is stored."""
+    from arthashreni import assistant
+    from arthashreni.ai.client import LocalModel
+    from arthashreni.reports.monthly import monthly_markdown
+    from arthashreni.review import monthly_review
+
+    s = get_settings()
+    today = _day(on)
+    try:
+        model = LocalModel(url or s.llm_url, s.llm_model)
+        embedder = LocalModel(url or s.llm_url, s.llm_embed_model)
+    except ValueError as exc:
+        _fail(str(exc))
+    with session_scope() as db:
+        try:
+            m = monthly_review(db, s.dataset, _period(period) if period else today.replace(day=1), today)
+        except pstore.PolicyError as exc:
+            _fail(str(exc))
+        out = assistant.explain_review(db, m.recommendation, m.risk.level.drivers, model, embedder)
+    typer.echo(monthly_markdown(m.recommendation, m.risk.level, m.risk.alerts))
+    if out.source == "llm":
+        typer.echo("## Explanation by the local model (numbers and citations checked; meaning is not)")
+        typer.echo(out.text)
+    else:
+        typer.echo(f"(no model explanation: {out.note})")
+
+
 @review_app.command("decide")
 def review_decide(
     recommendation_id: int,

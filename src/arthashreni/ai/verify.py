@@ -25,6 +25,7 @@ class Payload:
     facts: Mapping[str, Fact]  # placeholder key -> fact
     evidence: Mapping[str, str]  # citable id -> text, possibly from untrusted sources
     names: tuple[str, ...] = ()  # asset names, some contain digits
+    banned: tuple[str, ...] = ()  # advice words the computed result does not call for
 
 
 CITATION = re.compile(r"\[E:([^\]\s]+)\]")
@@ -86,6 +87,11 @@ def check(text: str, payload: Payload) -> tuple[str, list[str]]:
             problems.append(f"no citation: {s[:60]}")
         problems += [f"unknown evidence: {c}" for c in cited if c not in payload.evidence]
         problems += [f"unknown placeholder: {k}" for k in PLACEHOLDER.findall(s) if k not in payload.facts]
+        problems += [
+            f"advice not in the recommendation: {w}"
+            for w in payload.banned
+            if re.search(rf"\b{w}\b", s, re.IGNORECASE)
+        ]
         problems += _number_problems(s, payload)
     rendered = PLACEHOLDER.sub(
         lambda m: payload.facts[m[1]].text if m[1] in payload.facts else m[0], text.strip()

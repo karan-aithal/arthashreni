@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # Local desktop notification for new risk alerts (G3). "off" silences it; alerts are stored either way.
     notify: Literal["desktop", "off"] = "desktop"
 
+    # Local model server (LM Studio or llama-server, ADR-0031). Loopback only.
+    llm_url: str = "http://127.0.0.1:1234/v1"
+    llm_model: str = "qwen/qwen3.5-4b"
+    llm_embed_model: str = "text-embedding-nomic-embed-text-v1.5"
+
     def consented(self) -> set[str]:
         return {x.strip() for x in self.consented_sources.split(",") if x.strip()}
 

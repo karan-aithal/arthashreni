@@ -130,6 +130,21 @@ uv run arthashreni review decide <id> --decision APPROVE --reason "..."
 
 Details, including budget, SIP, IPS and cost setup, are in `docs/runbook.md`.
 
+### Optional: explanation by a local model
+
+The application works without it. With LM Studio (or llama.cpp's `llama-server`) on this machine:
+
+```bash
+lms server start --port 1234
+lms load qwen/qwen3.5-4b --gpu off --context-length 4096
+lms load text-embedding-nomic-embed-text-v1.5 --gpu off
+make migrate                                          # once, adds the model log tables
+uv run arthashreni review explain                     # monthly report plus a checked explanation
+lms unload --all && lms server stop
+```
+
+Numbers and citations in the model text are checked; its meaning is not. Read it next to the report, never instead of it.
+
 ## Moving to real data
 
 1. Write your own IPS (`uv run arthashreni ips template` is an example only) and approve it with `ips approve`.

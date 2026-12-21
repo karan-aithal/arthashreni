@@ -55,6 +55,7 @@ Single Python distribution `arthashreni`, source in `src/arthashreni/`. Each sub
 | `risk` | F2 signals, levels, scenarios, alerts (`store.py` is its only database module) | `core`, `analytics`, `dq` | `policy`, `db`, `ai`, `research`, web frameworks | 5 |
 | `policy` | budget envelope, reserves, IPS, personal context, cost rule, decision engine (`store.py` is its only database module) | `core`, `analytics`, `risk` | `db`, `ai`, `research`, web frameworks | 5 |
 | `review` (module) | loads one dataset and runs `risk` and `policy` (`run_risk`, `monthly_review`); used by `api`, `cli`, `jobs` | `analytics`, `risk`, `policy`, `portfolio`, `db` | — | 5 |
+| `assistant` (module) | the checked monthly explanation: builds the payload from a finished review, retrieves news, logs every model call; runs after the decision and changes none of it | `ai`, `policy`, `db` | imported by no computing or ingesting package | 8 |
 | `reports` | template-based monthly report (Markdown/PDF) | `core`, `policy`, `risk`, `analytics` | `ai` | 5 |
 | `api` | FastAPI app, auth, routers; thin layer over the packages above | all except `ai` internals | broker execution (none exists) | 1+ |
 | `apps/web` (Next.js, not a Python package) | UI over the API, read-only except the AMFI NAV history button (ADR-0028): six pages, every number with status and as-of; talks only to `/api/*` proxied to FastAPI; sends no write request except login and that fetch | the API over HTTP | anything that writes, chat, charts (until an ADR) | 6 |

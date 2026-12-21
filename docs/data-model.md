@@ -118,9 +118,12 @@ Deferred constraint trigger: per period, sums of SIP, NEW_ALLOCATION and RESERVE
 - **recommendations** — `id, period, schema_version, payload JSONB, confidence (HIGH, MEDIUM, LOW), created_at, human_approval_required BOOLEAN CHECK (human_approval_required)`.
 - **decisions** (append-only) — `id, recommendation_id, line_id NULL, decision (APPROVE, REJECT, MODIFY, DEFER), reason TEXT NOT NULL, decided_at`. Recording a decision executes nothing.
 
-## 6. Later phases (named only)
+## 6. Local model (Phase 8, migration 0007; built)
 
-`llm_calls`, `embeddings` (Phase 8; vector store only via ADR).
+Both tables are append-only and exist per dataset (`demo`, `real`).
+
+- **llm_calls** — `id, called_at, purpose, model, quantization, prompt_version, inputs_sha256, output, accepted, problems text[]`. Every model answer is stored, rejected ones included.
+- **embeddings** — `id, evidence_kind (NEWS), evidence_id, model, text_sha256, vector real[], recorded_at`, `UNIQUE(evidence_kind, evidence_id, model, text_sha256)`. The hash ties a vector to the exact text; similarity is computed in SQL (no vector store; one needs an ADR).
 
 ## 7. Invariant-to-mechanism map
 
