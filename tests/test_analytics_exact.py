@@ -662,6 +662,15 @@ def test_look_through_and_overlap_exact() -> None:
     assert miss == Measured(None, MISSING, stamp, (), ("holdings data missing for one of the funds",))
     assert overlap(None, b, stamp) == miss and overlap({}, b, stamp) == miss and overlap(a, {}, stamp) == miss
     assert overlap(a, {"Q": D(1)}, stamp).value == D(0)
+    cash = (
+        "name:cash derivatives and net current assets lines without isin",
+        "name:treps",
+        "name:tri party repo",
+        "name:net receivables payables",
+    )
+    # only cash-like lines are dropped: a real holding without an ISIN still counts
+    mixed = {**dict.fromkeys(cash, D("0.2")), "name:firstcash holdings": D("0.2")}
+    assert overlap(mixed, mixed, stamp).value == D("0.2")
 
 
 # ---- TWR external-flow semantics ---------------------------------------------------------------------------

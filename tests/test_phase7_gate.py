@@ -80,9 +80,9 @@ def test_overlap_reconciles_from_stored_files() -> None:
     assert sum(loaded.weights[f].values()) == D(1) and sum(loaded.weights[e].values()) == D(1)
     from arthashreni.analytics.allocation import overlap
 
-    # Demo Stock min(40,25)=25 + TREPS min(24.5,25)=24.5 -> 49.5%, worked out by hand
+    # Demo Stock min(40,25)=25; TREPS is cash and is not counted -> 25%, worked out by hand
     m = overlap(loaded.weights[f], loaded.weights[e], datetime(2026, 11, 10, tzinfo=UTC))
-    assert m.value == D("0.495") and m.status is QualityStatus.OK
+    assert m.value == D("0.25") and m.status is QualityStatus.OK
 
 
 def test_rejected_duplicate_and_restated_files() -> None:
@@ -313,8 +313,8 @@ def test_cli_end_to_end(tmp_path: Path) -> None:
     h.write_text(ETF_CSV.replace("Demo Stock Co,25", "Demo Stock Co,20").replace("TREPS,25", "TREPS,30"))
     assert "3 holdings stored" in run("holdings", "import", ETF, str(h), "--as-of", "2026-10-31")
     out = run("holdings", "overlap", FUND, ETF, "--date", "2026-11-10")
-    # fund file 60 stock / 40 TREPS vs newer ETF file 20 stock / 50 Gamma / 30 TREPS: 20 + 30 = 50%
-    assert out.strip().endswith("Demo India ETF: 50.00% [ok]")
+    # fund file 60 stock / 40 TREPS vs newer ETF file 20 stock / 50 Gamma / 30 TREPS: stock only, 20%
+    assert out.strip().endswith("Demo India ETF: 20.00% [ok]")
     bad = runner.invoke(cli_app, ["holdings", "import", ETF, str(h), "--as-of", "2026-10-31"])
     assert bad.exit_code == 1 and "already imported" in bad.output
     f = tmp_path / "feed.xml"
@@ -340,7 +340,7 @@ def test_cli_overlap_of_stale_files_is_marked_stale(tmp_path: Path) -> None:
     old.write_text(f"isin,name,pct_to_nav\n{STOCK},Demo Stock Co,50\n,TREPS,50\n")
     res = runner.invoke(cli_app, ["holdings", "import", FUND, str(old), "--as-of", "2026-07-31"])
     assert res.exit_code == 0, res.output
-    # on 29 Sep only the July files are known (ETF: stock 26, TREPS 24): 26 + 24 = 50%, but 31 Aug is overdue
+    # on 29 Sep only the July files are known (ETF stock 26): min(50,26) = 26%, but 31 Aug is overdue
     res = runner.invoke(cli_app, ["holdings", "overlap", FUND, ETF, "--date", "2026-09-29"])
     assert res.exit_code == 0, res.output
-    assert "50.00% [stale]" in res.output and "out of date" in res.output
+    assert "26.00% [stale]" in res.output and "out of date" in res.output

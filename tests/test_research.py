@@ -86,10 +86,10 @@ def test_overlap_of_two_funds_reconciles_by_hand() -> None:
             "isin,name,pct_to_nav\nINE001A01011,Alpha Ltd,25\nINE003C01013,Gamma Ltd,50\n,TREPS,25\n"
         )
     }
-    # common lines: Alpha min(40,25)=25, TREPS min(24.5,25)=24.5; Beta and Gamma are not shared -> 49.5%
+    # common holding: Alpha min(40,25)=25; TREPS is cash, Beta and Gamma are not shared -> 25%
     m = overlap(a, b, NOW)
-    assert m.value == D("0.495") and m.status is OK and m.source_ids == ("fund_holdings",)
-    assert overlap(a, a, NOW).value == D(1)  # the same fund overlaps itself fully
+    assert m.value == D("0.25") and m.status is OK and m.source_ids == ("fund_holdings",)
+    assert overlap(a, a, NOW).value == D("0.755")  # itself: everything but the 24.5% TREPS
     assert overlap(a, {"X": D(1)}, NOW).value == D(0)
     assert overlap(a, None, NOW).status is QualityStatus.MISSING
 

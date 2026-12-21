@@ -12,7 +12,7 @@ Date: 2026-11-22. Branch `phase-7-research-ipo` (from `main` at `8cf2bf7`). Noth
 ## 2. Gate checklist
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| Overlap reconciles on a fixture | pass | `test_overlap_reconciles_from_stored_files` and `test_overlap_of_two_funds_reconciles_by_hand`: stored weights add to 1; overlap of two fixture funds is 49.5% (Demo Stock min(40,25) + TREPS min(24.5,25)), worked out by hand; a CLI run gives 50.00% on a second fixture pair |
+| Overlap reconciles on a fixture | pass | `test_overlap_reconciles_from_stored_files` and `test_overlap_of_two_funds_reconciles_by_hand`: stored weights add to 1; overlap of two fixture funds is 25% (Demo Stock min(40,25); TREPS is cash and not counted, amended 2026-12-21), worked out by hand; a CLI run gives 20.00% on a second fixture pair |
 | Duplicate news collapses to one event | pass | `test_duplicate_news_collapses_to_one_event`: RSS imported twice and the same headline as Atom from another feed give 2 events (not 4); the duplicate lists both feeds, keeps the first link; same feed again changes nothing |
 | IPO eligibility respects sinking fund and SME exclusion | pass | `test_ipo_needs_checklist_classification_and_money`: no minimum lot, incomplete checklist, UNRATED, and an under-funded reserve each block the application; it succeeds only with all four met. `test_sme_ipos_are_never_eligible`: an SME IPO is EXCLUDED, cannot be ALLOWED, cannot be blocked, even with a complete checklist |
 | Data quality travels | pass | stale holdings file gives `stale` exposure (`test_look_through_uses_isin_for_direct_holdings_and_marks_stale`); no file gives "no holdings data" and `missing` overlap, never a guess |

@@ -1,6 +1,7 @@
 """Allocation, concentration, look-through and overlap (F1). Weights are fractions of the valued part
 of the portfolio; holdings with no usable value are excluded and the result is marked `estimated`."""
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,6 +14,9 @@ from arthashreni.dq.measured import Measured, QualityStatus, m_div, m_mul, m_sum
 
 Dimension = Literal["asset_class", "country", "currency", "sector", "market_cap", "holding"]
 UNKNOWN = "UNKNOWN"
+# lines without an ISIN are keyed "name:<normalised name>" (research.holdings); the cash-like ones are not
+# shared holdings. ponytail: word list, add a word when a fund house labels cash another way
+_CASH_KEY = re.compile(r"name:.*\b(cash|treps|repo|net current assets|net receivables?)\b")
 
 _KEYS: dict[Dimension, Callable[[HoldingValue], str]] = {
     "asset_class": lambda h: h.position.asset.asset_class,
@@ -144,11 +148,12 @@ def look_through(
 def overlap(
     a: Mapping[str, Decimal] | None, b: Mapping[str, Decimal] | None, as_of: datetime
 ) -> Measured[Decimal]:
-    """Overlap of two funds: the sum of the smaller weight of every common underlying (0 = none, 1 = same)."""
+    """Overlap of two funds: the sum of the smaller weight of every common underlying, cash lines excluded
+    (0 = none; a fund against itself gives its non-cash share)."""
     if not a or not b:
         return missing(as_of, "holdings data missing for one of the funds")
     return Measured(
-        sum((min(w, b[k]) for k, w in a.items() if k in b), Decimal(0)),
+        sum((min(w, b[k]) for k, w in a.items() if k in b and not _CASH_KEY.match(k)), Decimal(0)),
         QualityStatus.OK,
         as_of,
         ("fund_holdings",),
