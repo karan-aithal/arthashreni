@@ -35,3 +35,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0028 | Read-only web UI (Phase 6; one fetch button added 2026-12-21) | Accepted |
 | 0029 | Phase 5 follow-ups: notifications, holidays, fund category and theme, wider mutation testing | Accepted |
 | 0030 | Research conventions: holdings files, news, IPO checklist, claims (Phase 7) | Accepted |
+| 0031 | Local LLM layer: LM Studio / llama.cpp, checks and their limits (Phase 8) | Accepted |
