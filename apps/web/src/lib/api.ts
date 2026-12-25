@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 
 export type Loaded<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: T };
 
-/** GET /api/<path> through the Next proxy. 401 sends the user to the login page. Read-only: GET only. */
-export function useApi<T>(path: string): Loaded<T> {
+/** GET /api/<path> through the Next proxy. 401 sends the user to the login page. Read-only: GET only.
+ * Raise `version` to fetch again after a write. */
+export function useApi<T>(path: string, version = 0): Loaded<T> {
   const [r, setR] = useState<Loaded<T>>({ state: "loading" });
   const router = useRouter();
   useEffect(() => {
@@ -25,6 +26,6 @@ export function useApi<T>(path: string): Loaded<T> {
     return () => {
       live = false;
     };
-  }, [path, router]);
+  }, [path, router, version]);
   return r;
 }

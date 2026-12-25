@@ -12,6 +12,9 @@ const NAV = [
   ["/data-quality", "Data Quality & Sources"],
   ["/risk", "Risk Monitor"],
   ["/report", "Monthly Report"],
+  ["/decisions", "Decisions"],
+  ["/plan", "Plan"],
+  ["/research", "Research"],
 ] as const;
 
 export function Shell({ children }: { children: React.ReactNode }) {

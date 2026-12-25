@@ -1,5 +1,8 @@
 {
   "dataset": "DEMO",
+  "decisions": [],
+  "id": null,
+  "line_ids": [],
   "recommendation": {
     "assumptions": [
       "Leftover-cash rule: RESERVE_NO_INFLATE (IPS v1)"

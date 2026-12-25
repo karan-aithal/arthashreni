@@ -1,13 +1,57 @@
-import { Stated } from "@/components/M";
-import type { Review } from "@/lib/types";
+import { DecisionForm, StoreMonth } from "@/components/Decide";
+import { Num, Stated } from "@/components/M";
+import type { Decision, EvidenceSet, Review } from "@/lib/types";
 
-export function ReportView({ review }: { review: Review }) {
+const FINAL = ["APPROVE", "MODIFY"];
+const hasMoney = (amount: string) => /[1-9]/.test(amount);
+
+function History({ items }: { items: Decision[] }) {
+  if (items.length === 0) return <p>Not decided.</p>;
+  return (
+    <ul>{items.map((d) => (
+      <li key={d.id}>
+        {d.decision}{d.modified_inr && <> to <Num m={d.modified_inr} kind="inr" /></>}: {d.reason} <small>({d.decided_at.slice(0, 10)})</small>
+      </li>))}
+    </ul>
+  );
+}
+
+function Evidence({ ids, evidence }: { ids: string[]; evidence: EvidenceSet }) {
+  return (
+    <details>
+      <summary>Evidence behind this line</summary>
+      {ids.map((id) => {
+        const item = evidence.items[id];
+        if (!item) return <p key={id}>{id}: not available</p>;
+        return (
+          <section key={id}>
+            <h4>{item.title} <small>[{id}]</small></h4>
+            {item.notes.map((n, i) => <p key={i}>{n}</p>)}
+            {item.facts.length > 0 && (
+              <div className="scroll"><table>
+                <caption>{item.title}</caption>
+                <thead><tr><th scope="col">What</th><th scope="col">Value</th></tr></thead>
+                <tbody>{item.facts.map((f, i) => (<tr key={i}><th scope="row">{f.label}</th><td><Num m={f.value} dp={4} /></td></tr>))}</tbody>
+              </table></div>
+            )}
+          </section>
+        );
+      })}
+    </details>
+  );
+}
+
+export function ReportView({ review, evidence, onChange = () => {} }: { review: Review; evidence?: EvidenceSet; onChange?: () => void }) {
   const r = review.recommendation;
   const e = r.envelope;
+  const of = (lineId: number) => review.decisions.filter((d) => d.line_id === lineId); // newest first
+  const isFinal = (lineId: number) => FINAL.includes(of(lineId)[0]?.decision ?? "");
+  const open = review.line_ids.filter((id) => !isFinal(id));
   return (
     <>
       <h1>Monthly report {r.period}</h1>
-      <p className="banner">{r.label}. {review.stored ? "Stored recommendation." : "Not yet stored: this is what the engines produce now."} Read-only: approval is recorded elsewhere and nothing is executed.</p>
+      <p className="banner">{r.label}. {review.stored ? "Stored recommendation." : "Not yet stored: this is what the engines produce now."} A decision is only recorded: you place any order yourself.</p>
+      {!review.stored && <StoreMonth period={r.period} asOf={r.review_date} onDone={onChange} />}
       <dl className="kv">
         <dt>Review date</dt><dd>{r.review_date}</dd>
         <dt>Risk level</dt><dd>{r.risk_level}</dd>
@@ -25,15 +69,35 @@ export function ReportView({ review }: { review: Review }) {
         <dt>Unallocated</dt><dd><Stated value={e.unallocated_inr} asOf={r.review_date} /></dd>
       </dl>
       <h2>Lines</h2>
-      {r.lines.length === 0 ? <p>No lines.</p> : r.lines.map((l, i) => (
-        <article key={i}>
-          <h3>{l.subject}: {l.action} <Stated value={l.amount_inr} status={l.data_freshness} asOf={r.review_date} /></h3>
-          <dl className="kv">
-            <dt>Reasons</dt><dd>{l.reasons.join("; ")}</dd><dt>Risks</dt><dd>{l.risks.join("; ")}</dd>
-            <dt>Evidence</dt><dd>{l.evidence_ids.join(", ")}</dd><dt>Invalid if</dt><dd>{l.invalidation_conditions.join("; ")}</dd>
-            <dt>Data freshness</dt><dd>{l.data_freshness}</dd><dt>Confidence</dt><dd>{l.confidence}</dd>
-          </dl>
-        </article>))}
+      {r.lines.length === 0 ? <p>No lines.</p> : r.lines.map((l, i) => {
+        const lineId = review.line_ids[i];
+        const label = `${l.subject}: ${l.action}`;
+        return (
+          <article key={i}>
+            <h3>{label} <Stated value={l.amount_inr} status={l.data_freshness} asOf={r.review_date} /></h3>
+            <dl className="kv">
+              <dt>Reasons</dt><dd>{l.reasons.join("; ")}</dd><dt>Risks</dt><dd>{l.risks.join("; ")}</dd>
+              <dt>Evidence</dt><dd>{l.evidence_ids.join(", ")}</dd><dt>Invalid if</dt><dd>{l.invalidation_conditions.join("; ")}</dd>
+              <dt>Data freshness</dt><dd>{l.data_freshness}</dd><dt>Confidence</dt><dd>{l.confidence}</dd>
+            </dl>
+            {evidence && <Evidence ids={l.evidence_ids} evidence={evidence} />}
+            {review.id !== null && (
+              <>
+                <History items={of(lineId)} />
+                {!isFinal(lineId) && (
+                  <DecisionForm recommendationId={review.id} lineId={lineId} label={label} canModify={hasMoney(l.amount_inr)} onDone={onChange} />
+                )}
+              </>
+            )}
+          </article>
+        );
+      })}
+      {review.id !== null && open.length > 1 && (
+        <>
+          <h2>Decide the rest at once</h2>
+          <DecisionForm recommendationId={review.id} lineId={null} label="all lines without a final decision" canModify={false} onDone={onChange} />
+        </>
+      )}
       {r.warnings.length > 0 && (<><h2>Warnings</h2><ul>{r.warnings.map((w) => <li key={w}>{w}</li>)}</ul></>)}
       {r.assumptions.length > 0 && (<><h2>Assumptions</h2><ul>{r.assumptions.map((w) => <li key={w}>{w}</li>)}</ul></>)}
       <h2>Stress scenarios (scenarios, not predictions)</h2>

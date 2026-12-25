@@ -25,7 +25,7 @@ Personal investment intelligence platform for one Indian investor: ledger, data 
 - **Budget and policy:** one monthly budget (initially ₹10,000) across all asset classes, enforced in the database. SIPs are pre-committed, leftover cash goes to a reserve, and no personalised allocation exists without an approved IPS.
 - **Risk:** four risk levels, stress scenarios (not predictions) and de-duplicated alerts. A market fall never triggers a sale by itself.
 - **Monthly review:** a recommendation plus a template report, with no LLM. Every recommendation needs your approval, and nothing is executed.
-- **Web UI:** Overview, Portfolio, Transactions & Imports, Data Quality & Sources, Risk Monitor, Monthly Report. It only reads, except one button that fetches public AMFI NAV history (ADR-0028).
+- **Web UI:** Overview, Portfolio, Transactions & Imports, Data Quality & Sources (with job history), Risk Monitor, Monthly Report (evidence drill-down; store the month, then Approve / Reject / Modify / Defer each line with a reason), Decisions, Plan, Research. It writes only the AMFI NAV history fetch (ADR-0028) and storing/deciding a month (ADR-0032); a decision records intent and executes nothing. Run `make migrate` after pulling (migration 0008).
 
 - **Research (Phase 7):** fund and ETF holdings files (look-through and overlap), official news files de-duplicated to one event, an IPO checklist read from the RHP with your classification, and research claims that cite stored evidence. All by CLI (`holdings`, `news`, `ipo-research`, `claim`); nothing is fetched automatically.
 

@@ -1,0 +1,657 @@
+{
+  "dataset": "DEMO",
+  "items": {
+    "ips:v1": {
+      "facts": [
+        {
+          "label": "asset class MF low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.20"
+          }
+        },
+        {
+          "label": "asset class MF high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.50"
+          }
+        },
+        {
+          "label": "asset class ETF_IN low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.15"
+          }
+        },
+        {
+          "label": "asset class ETF_IN high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.35"
+          }
+        },
+        {
+          "label": "asset class GOLD_ETF low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.00"
+          }
+        },
+        {
+          "label": "asset class GOLD_ETF high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.10"
+          }
+        },
+        {
+          "label": "asset class EQUITY_IN low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.10"
+          }
+        },
+        {
+          "label": "asset class EQUITY_IN high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.35"
+          }
+        },
+        {
+          "label": "asset class EQUITY_US low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.15"
+          }
+        },
+        {
+          "label": "asset class EQUITY_US high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.45"
+          }
+        },
+        {
+          "label": "country IN low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.55"
+          }
+        },
+        {
+          "label": "country IN high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.85"
+          }
+        },
+        {
+          "label": "country US low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.15"
+          }
+        },
+        {
+          "label": "country US high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.45"
+          }
+        },
+        {
+          "label": "currency INR low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.55"
+          }
+        },
+        {
+          "label": "currency INR high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.85"
+          }
+        },
+        {
+          "label": "currency USD low",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.15"
+          }
+        },
+        {
+          "label": "currency USD high",
+          "value": {
+            "as_of": "2026-11-21T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "ips:v1"
+            ],
+            "status": "ok",
+            "value": "0.45"
+          }
+        }
+      ],
+      "notes": [
+        "approved: DEMO IPS, approved automatically by the demo seed; synthetic, not advice",
+        "bands are fractions of the portfolio"
+      ],
+      "title": "Investment Policy Statement v1"
+    },
+    "price:1:2026-11-10": {
+      "facts": [
+        {
+          "label": "close",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "amfi_nav"
+            ],
+            "status": "ok",
+            "value": "20.00400000"
+          }
+        }
+      ],
+      "notes": [],
+      "title": "Price of Demo Growth Equity Fund - Direct Growth"
+    },
+    "price:2:2026-11-09": {
+      "facts": [
+        {
+          "label": "close",
+          "value": {
+            "as_of": "2026-11-09T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "manual_prices"
+            ],
+            "status": "ok",
+            "value": "250.00000000"
+          }
+        }
+      ],
+      "notes": [],
+      "title": "Price of Demo India ETF"
+    },
+    "price:7:2026-11-09": {
+      "facts": [
+        {
+          "label": "close",
+          "value": {
+            "as_of": "2026-11-09T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "tiingo_eod"
+            ],
+            "status": "ok",
+            "value": "178.80000000"
+          }
+        }
+      ],
+      "notes": [],
+      "title": "Price of Demo Tech Inc"
+    },
+    "risk_level:2026-11-01": {
+      "facts": [
+        {
+          "label": "band_breach:asset_class:EQUITY_IN NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:51"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:asset_class:EQUITY_US NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:52"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:asset_class:ETF_IN NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:53"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:asset_class:GOLD_ETF NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:54"
+            ],
+            "status": "ok",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:asset_class:MF SEVERE_STRESS",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:55"
+            ],
+            "status": "stale",
+            "value": "0.19090067"
+          }
+        },
+        {
+          "label": "band_breach:country:IN NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:56"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:country:US NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:57"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:currency:INR NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:58"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "band_breach:currency:USD NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:59"
+            ],
+            "status": "stale",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "correlation_rise:portfolio NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:50"
+            ],
+            "status": "ok",
+            "value": "-0.01859563"
+          }
+        },
+        {
+          "label": "emergency_months:portfolio NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:60"
+            ],
+            "status": "ok",
+            "value": "8.00000000"
+          }
+        },
+        {
+          "label": "foreign_share:portfolio CAUTION",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:49"
+            ],
+            "status": "stale",
+            "value": "0.44079019"
+          }
+        },
+        {
+          "label": "holding_drawdown:Demo Growth Equity Fund - Direct Growth Demo Growth Equity Fund - Direct Growth NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:43"
+            ],
+            "status": "ok",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "holding_drawdown:Demo India ETF Demo India ETF NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:44"
+            ],
+            "status": "ok",
+            "value": "0.00318979"
+          }
+        },
+        {
+          "label": "holding_drawdown:Demo IPO Ltd Demo IPO Ltd NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:45"
+            ],
+            "status": "ok",
+            "value": "0E-8"
+          }
+        },
+        {
+          "label": "holding_drawdown:Demo New Co Demo New Co NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:46"
+            ],
+            "status": "ok",
+            "value": "0.00513479"
+          }
+        },
+        {
+          "label": "holding_drawdown:Demo Tech Inc Demo Tech Inc NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:47"
+            ],
+            "status": "ok",
+            "value": "0.00666667"
+          }
+        },
+        {
+          "label": "idx_drawdown:GOLD_INR",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:35"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "idx_drawdown:NIFTY50_TRI NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:31"
+            ],
+            "status": "ok",
+            "value": "0.00089919"
+          }
+        },
+        {
+          "label": "idx_drawdown:SILVER_INR",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:37"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "idx_drawdown:SP500_TRI",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:33"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "idx_vol:GOLD_INR",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:36"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "idx_vol:NIFTY50_TRI NORMAL",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:32"
+            ],
+            "status": "ok",
+            "value": "0.02051445"
+          }
+        },
+        {
+          "label": "idx_vol:SILVER_INR",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:38"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "idx_vol:SP500_TRI",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:34"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "macro:inflation",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:41"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "macro:oil",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:42"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "macro:rates",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:40"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        },
+        {
+          "label": "top3_weight:portfolio HIGH_RISK",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:48"
+            ],
+            "status": "stale",
+            "value": "0.85447327"
+          }
+        },
+        {
+          "label": "usdinr_move:USDINR",
+          "value": {
+            "as_of": "2026-11-10T00:00:00+00:00",
+            "notes": [],
+            "sources": [
+              "risk_signal:39"
+            ],
+            "status": "missing",
+            "value": null
+          }
+        }
+      ],
+      "notes": [
+        "level HIGH_RISK",
+        "total",
+        "drivers",
+        "missing",
+        "available",
+        "at_or_above"
+      ],
+      "title": "Risk run of 2026-11-10"
+    }
+  }
+}

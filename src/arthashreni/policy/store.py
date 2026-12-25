@@ -7,6 +7,7 @@ triggers and `UNIQUE(envelope_line_id)` are the backstop if this code were ever 
 executes nothing (invariant 2); the only side effect is the investor's own reserve bookkeeping."""
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -16,12 +17,14 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from arthashreni.policy.context import Certainty, Context, ContextField
-from arthashreni.policy.envelope import Kind, Mandate
+from arthashreni.policy.envelope import BUDGET_KINDS, Kind, Mandate
 from arthashreni.policy.ipo import ipo_verdict
 from arthashreni.policy.ips import IPS
 from arthashreni.policy.recommendation import Recommendation
 
 IN_KINDS = ("TRANSFER_IN", "DIVIDEND_IN", "SALE_PROCEEDS_IN", "IPO_RELEASE")
+DECISIONS = ("APPROVE", "REJECT", "MODIFY", "DEFER")
+FINAL = ("APPROVE", "MODIFY")
 
 
 class PolicyError(RuntimeError):
@@ -360,38 +363,92 @@ def load_recommendation(db: Session, period: date) -> tuple[int, Recommendation]
 
 
 def record_decision(
-    db: Session, recommendation_id: int, line_id: int | None, decision: str, reason: str, on: date
+    db: Session,
+    recommendation_id: int,
+    line_id: int | None,
+    decision: str,
+    reason: str,
+    on: date,
+    *,
+    modified_amount: Decimal | None = None,
 ) -> int:
-    """The investor's decision, appended. An approved reserve transfer or reserve use is also booked in the reserve
-    ledger (the investor's own bookkeeping); no trade, SIP or mandate is placed, changed or cancelled (invariant 2)."""
+    """The investor's decision, appended; `line_id` None means every line without a final one. APPROVE and MODIFY
+    are final. An approved or modified reserve transfer or reserve use is also booked in the reserve ledger (the
+    investor's own bookkeeping); no trade, SIP or mandate is placed, changed or cancelled (invariant 2). Returns
+    the id of the last row written."""
     if not reason.strip():
         raise PolicyError("a decision needs a reason")
-    if (
-        line_id is not None
-        and db.execute(
-            text("SELECT 1 FROM decisions WHERE line_id = :l AND decision = 'APPROVE'"), {"l": line_id}
-        ).first()
-    ):
-        raise PolicyError(f"line {line_id} is already approved")
-    did = int(db.execute(
+    if decision not in DECISIONS:
+        raise PolicyError(f"unknown decision {decision!r}")
+    if decision == "MODIFY":
+        if line_id is None or modified_amount is None or modified_amount < 0:
+            raise PolicyError("MODIFY needs one line and the amount you will use instead")
+    elif modified_amount is not None:
+        raise PolicyError("only MODIFY takes an amount")
+    # two requests for one month run one after the other, so both cannot fit themselves into the same money
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext('decision'), :r)"), {"r": recommendation_id})
+    lines = db.execute(
         text(
-            "INSERT INTO decisions (recommendation_id, line_id, decision, reason) VALUES (:r, :l, :d, :x) RETURNING id"
+            """SELECT l.id, l.amount_inr, e.kind, e.reserve_id, d.decision AS last, d.modified_amount_inr AS modified,
+                      p.opening_budget_inr AS budget
+               FROM recommendation_lines l
+               JOIN recommendations r ON r.id = l.recommendation_id
+               JOIN budget_periods p ON p.period = r.period
+               LEFT JOIN envelope_lines e ON e.id = l.envelope_line_id
+               LEFT JOIN LATERAL (SELECT decision, modified_amount_inr FROM decisions
+                                  WHERE line_id = l.id ORDER BY id DESC LIMIT 1) d ON true
+               WHERE l.recommendation_id = :r ORDER BY l.id"""
         ),
-        {"r": recommendation_id, "l": line_id, "d": decision, "x": reason.strip()},
-    ).scalar_one())  # fmt: skip
-    if decision == "APPROVE" and line_id is not None:
-        row = db.execute(
+        {"r": recommendation_id},
+    ).all()
+    if not lines:
+        raise PolicyError(f"no stored recommendation {recommendation_id}")
+    if line_id is None:
+        targets = [x for x in lines if x.last not in FINAL]
+        if not targets:
+            raise PolicyError("every line already has a final decision")
+    else:
+        targets = [x for x in lines if x.id == line_id]
+        if not targets:
+            raise PolicyError(f"line {line_id} is not part of recommendation {recommendation_id}")
+        if targets[0].last in FINAL:
+            done = "approved" if targets[0].last == "APPROVE" else "modified"
+            raise PolicyError(f"line {line_id} is already {done}")
+    if decision == "MODIFY" and not targets[0].amount_inr:
+        raise PolicyError("only a line with money can be modified")
+    if decision in FINAL:
+        _within_budget(lines, {x.id for x in targets}, modified_amount)
+    for x in targets:
+        did = int(db.execute(
             text(
-                """SELECT e.kind, e.amount_inr, e.reserve_id FROM recommendation_lines l
-                   JOIN envelope_lines e ON e.id = l.envelope_line_id WHERE l.id = :l"""
+                """INSERT INTO decisions (recommendation_id, line_id, decision, reason, modified_amount_inr)
+                   VALUES (:r, :l, :d, :x, :m) RETURNING id"""
             ),
-            {"l": line_id},
-        ).first()
-        if row and row[0] == Kind.RESERVE_TRANSFER.value:
-            reserve_add(db, row[2], "TRANSFER_IN", _d(row[1]), on, approved_line_id=line_id)
-        elif row and row[0] == Kind.RESERVE_USE.value:
-            reserve_add(db, row[2], "USE", _d(row[1]), on, approved_line_id=line_id)
+            {"r": recommendation_id, "l": x.id, "d": decision, "x": reason.strip(), "m": modified_amount},
+        ).scalar_one())  # fmt: skip
+        if decision in FINAL and x.kind in (Kind.RESERVE_TRANSFER.value, Kind.RESERVE_USE.value):
+            amount = _d(x.amount_inr) if modified_amount is None else modified_amount
+            if amount:
+                entry = "TRANSFER_IN" if x.kind == Kind.RESERVE_TRANSFER.value else "USE"
+                reserve_add(db, x.reserve_id, entry, amount, on, approved_line_id=x.id)
     return did
+
+
+def _within_budget(lines: Sequence[Any], deciding: set[int], modified: Decimal | None) -> None:
+    """Invariant 1 across decisions: what is final or still open never exceeds the month's budget. A rejected or
+    deferred line frees its money; reserve use spends earlier months' money and is outside the budget (B2)."""
+    total = Decimal(0)
+    for x in lines:
+        if x.kind not in {k.value for k in BUDGET_KINDS}:
+            continue
+        if x.id in deciding:
+            total += _d(x.amount_inr) if modified is None else modified
+        elif x.last == "MODIFY":
+            total += _d(x.modified)
+        elif x.last not in ("REJECT", "DEFER"):
+            total += _d(x.amount_inr)
+    if total > _d(lines[0].budget):
+        raise PolicyError(f"that would commit {total:,.2f} against a budget of {_d(lines[0].budget):,.2f}")
 
 
 def sweep_leftover(db: Session, period: date, cash_reserve_id: int, on: date) -> Decimal:

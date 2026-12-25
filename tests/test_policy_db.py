@@ -418,7 +418,7 @@ def test_decisions_are_recorded_and_execute_nothing() -> None:
     with session_scope("demo") as db:
         pstore.record_decision(db, rec_id, int(line), "DEFER", "want to think", date(2026, 11, 12))  # type: ignore[arg-type]
         pstore.record_decision(db, rec_id, None, "REJECT", "whole month rejected", date(2026, 11, 12))
-    assert one("SELECT count(*) FROM decisions") == 2
+    assert one("SELECT count(*) FROM decisions") == 1 + len(rec.lines)  # "all lines" is one row each
     with pytest.raises(Exception, match="check"):
         sql(
             "INSERT INTO decisions (recommendation_id, decision, reason) VALUES (:r, 'EXECUTE', 'x')",
@@ -509,3 +509,97 @@ def test_a_cleared_alert_closes_and_reopens_when_the_condition_returns() -> None
     assert any(a.key == key for a in run.diff.new)  # raised again, as a new occurrence
     with session_scope("demo") as db:
         assert key in open_alert_keys(db)
+
+
+# ---- Phase 9: decision rules -----------------------------------------------------------------------------
+
+
+def _decide(
+    rec_id: int, line_id: int | None, decision: str, amount: str | None = None, reason: str = "because"
+) -> None:
+    with session_scope("demo") as db:
+        pstore.record_decision(
+            db, rec_id, line_id, decision, reason, date(2026, 11, 12),
+            modified_amount=None if amount is None else D(amount),
+        )  # fmt: skip
+
+
+def test_decision_rules_keep_the_month_inside_the_budget() -> None:
+    m = review(date(2026, 8, 1))
+    with session_scope("demo") as db:
+        rec_id = pstore.allocate_period(db, m.recommendation, m.ips_row_id)
+    with session_scope("demo") as db:
+        rows = db.execute(
+            text("SELECT id, amount_inr FROM recommendation_lines WHERE recommendation_id = :r ORDER BY id"),
+            {"r": rec_id},
+        ).all()
+    money = [int(r[0]) for r in rows if r[1] > 0]
+    empty = [int(r[0]) for r in rows if r[1] == 0]
+    first, amount = money[0], next(r[1] for r in rows if r[0] == money[0])
+    budget = m.recommendation.budget_inr
+    other = one("SELECT min(id) FROM recommendation_lines WHERE recommendation_id <> :r", r=rec_id)
+
+    refused: list[tuple[int, int | None, str, str | None, str]] = [
+        (rec_id, int(other), "APPROVE", None, "not part of recommendation"),  # type: ignore[call-overload]
+        (10**9, None, "REJECT", None, "no stored recommendation"),
+        (rec_id, first, "EXECUTE", None, "unknown decision"),
+        (rec_id, None, "MODIFY", "1", "needs one line"),
+        (rec_id, first, "MODIFY", None, "needs one line"),
+        (rec_id, first, "MODIFY", "-1", "needs one line"),
+        (rec_id, first, "APPROVE", "1", "only MODIFY takes an amount"),
+        (rec_id, first, "MODIFY", str(budget + D("0.01")), "against a budget of"),
+    ]
+    refused += [(rec_id, e, "MODIFY", "1", "only a line with money") for e in empty[:1]]
+    for rid, line, decision, value, message in refused:
+        with pytest.raises(pstore.PolicyError, match=message):
+            _decide(rid, line, decision, value)
+
+    spare = budget - sum((r[1] for r in rows), D(0))  # everything else still open at its own amount
+    with pytest.raises(pstore.PolicyError, match="against a budget of"):
+        _decide(rec_id, first, "MODIFY", str(amount + spare + D("0.01")))
+    _decide(rec_id, first, "DEFER")
+    _decide(rec_id, first, "REJECT")  # not final: a second look is allowed
+    _decide(rec_id, first, "MODIFY", str(amount + spare), reason="  use all of it  ")
+    assert one("SELECT modified_amount_inr FROM decisions ORDER BY id DESC LIMIT 1") == amount + spare
+    assert one("SELECT reason FROM decisions ORDER BY id DESC LIMIT 1") == "use all of it"
+    for again in ("APPROVE", "REJECT", "DEFER"):
+        with pytest.raises(pstore.PolicyError, match="already modified"):
+            _decide(rec_id, first, again)
+    with pytest.raises(Exception, match="decisions_one_final"):  # the database backstop
+        sql(
+            "INSERT INTO decisions (recommendation_id, line_id, decision, reason) VALUES (:r, :l, 'APPROVE', 'x')",
+            r=rec_id,
+            l=first,
+        )
+    with pytest.raises(Exception, match="decisions_amount_only_on_modify"):
+        sql(
+            "INSERT INTO decisions (recommendation_id, decision, reason, modified_amount_inr) "
+            "VALUES (:r, 'REJECT', 'x', 5)",
+            r=rec_id,
+        )
+    if len(money) > 1:
+        _decide(rec_id, None, "APPROVE")  # the rest, once
+    with pytest.raises(pstore.PolicyError, match="every line already has a final decision"):
+        _decide(rec_id, None, "APPROVE")
+    finals = one(
+        "SELECT count(*) FROM decisions WHERE recommendation_id = :r AND decision IN ('APPROVE', 'MODIFY')",
+        r=rec_id,
+    )
+    assert finals == len(rows)
+
+
+def test_a_modified_reserve_transfer_books_the_modified_amount() -> None:
+    with session_scope("demo") as db:
+        pstore.set_context(db, "emergency_fund_inr", 100000, Certainty.KNOWN)
+    m = review(date(2026, 7, 1))
+    with session_scope("demo") as db:
+        pstore.set_context(db, "emergency_fund_inr", 400000, Certainty.KNOWN)
+        rec_id = pstore.allocate_period(db, m.recommendation, m.ips_row_id)
+    transfer = one(
+        "SELECT l.id FROM recommendation_lines l JOIN envelope_lines e ON e.id = l.envelope_line_id "
+        "WHERE e.kind = 'RESERVE_TRANSFER' AND l.recommendation_id = :r LIMIT 1",
+        r=rec_id,
+    )
+    _decide(rec_id, int(transfer), "MODIFY", "123.45")  # type: ignore[call-overload]
+    assert one("SELECT amount_inr FROM reserve_ledger WHERE approved_line_id = :l", l=transfer) == D("123.45")
+    assert one("SELECT kind FROM reserve_ledger WHERE approved_line_id = :l", l=transfer) == "TRANSFER_IN"

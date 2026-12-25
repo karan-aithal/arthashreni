@@ -1,0 +1,75 @@
+{
+  "claims": [
+    {
+      "claim": "DEMO claim: little changed",
+      "evidence_id": 1,
+      "evidence_kind": "NEWS",
+      "id": 1,
+      "recorded_at": "2026-11-21T00:00:00+00:00",
+      "subject": "rupee"
+    }
+  ],
+  "dataset": "DEMO",
+  "ipos": [
+    {
+      "board": "MAINBOARD",
+      "facts": {
+        "min_lot_value": "14800"
+      },
+      "min_lot": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "ipo:1"
+        ],
+        "status": "ok",
+        "value": "14800.00"
+      },
+      "missing_facts": [
+        "issue_size",
+        "objects_of_issue",
+        "promoter_holding",
+        "financials_3y",
+        "risk_factors_reviewed"
+      ],
+      "ref": "DEMO-IPO-MAIN",
+      "research_class": "UNRATED",
+      "status": "PLANNED"
+    },
+    {
+      "board": "SME",
+      "facts": {},
+      "min_lot": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "ipo:2"
+        ],
+        "status": "missing",
+        "value": null
+      },
+      "missing_facts": [
+        "min_lot_value",
+        "issue_size",
+        "objects_of_issue",
+        "promoter_holding",
+        "financials_3y",
+        "risk_factors_reviewed"
+      ],
+      "ref": "DEMO-IPO-SME",
+      "research_class": "UNRATED",
+      "status": "EXCLUDED"
+    }
+  ],
+  "news": [
+    {
+      "id": 1,
+      "published_at": "2026-11-19T15:30:00+05:30",
+      "sources": [
+        "demo_feed"
+      ],
+      "title": "DEMO headline: rupee little changed",
+      "url": "https://example.org/n"
+    }
+  ]
+}

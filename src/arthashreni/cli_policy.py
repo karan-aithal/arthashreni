@@ -355,12 +355,18 @@ def review_decide(
     decision: Annotated[str, typer.Option(help="APPROVE, REJECT, MODIFY or DEFER")],
     reason: Annotated[str, typer.Option()],
     line: Annotated[int | None, typer.Option(help="Recommendation line id; all lines if omitted.")] = None,
+    amount: Annotated[
+        Decimal | None, typer.Option(help="With MODIFY: the amount you will use instead.")
+    ] = None,
     on: Annotated[str | None, typer.Option("--date")] = None,
 ) -> None:
     """Record your decision. This executes nothing: you place any order yourself at your broker."""
     with session_scope() as db:
         try:
-            pstore.record_decision(db, recommendation_id, line, decision.upper(), reason, _day(on))
+            pstore.record_decision(
+                db, recommendation_id, line, decision.upper(), reason, _day(on),
+                modified_amount=amount,
+            )  # fmt: skip
         except pstore.PolicyError as exc:
             _fail(str(exc))
     typer.echo("decision recorded (nothing was executed)")

@@ -96,3 +96,22 @@ def test_a_failing_or_hanging_command_is_not_an_error(monkeypatch: pytest.Monkey
 def test_alert_text_cannot_become_an_option(calls: list[list[str]]) -> None:
     notify.notify_alerts("demo", [alert("a", Level.CAUTION, "--hint=string:x:y")])
     assert calls[0].index("--") < calls[0].index("--hint=string:x:y")
+
+
+def test_a_waiting_review_is_announced_without_figures(calls: list[list[str]]) -> None:
+    assert notify.notify_review_ready("demo", date(2026, 11, 1)) == "sent"
+    assert calls[0][-3:] == [
+        "--",
+        "ArthaShreni DEMO: November 2026 review ready",
+        "Open the Monthly Report page. Nothing happens until you decide.",
+    ]
+    assert "--urgency=normal" in calls[0]
+
+
+def test_a_waiting_review_is_silent_when_notifications_are_off(
+    calls: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARTHA_NOTIFY", "off")
+    get_settings.cache_clear()
+    assert notify.notify_review_ready("demo", date(2026, 11, 1)) == "off"
+    assert calls == []
