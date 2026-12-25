@@ -1,8 +1,8 @@
 import { StatusBadge } from "@/components/M";
 import { NavBackfill } from "@/components/NavBackfill";
-import type { Health, Quarantine, Status } from "@/lib/types";
+import type { Health, Jobs, Quarantine, Status } from "@/lib/types";
 
-export function DataQualityView({ health, quarantine }: { health: Health; quarantine: Quarantine }) {
+export function DataQualityView({ health, quarantine, jobs }: { health: Health; quarantine: Quarantine; jobs: Jobs }) {
   return (
     <>
       <h1>Data quality and sources</h1>
@@ -30,6 +30,11 @@ export function DataQualityView({ health, quarantine }: { health: Health; quaran
       <h2>NAV history</h2>
       <p>Downloads public fund NAVs from AMFI for the funds you hold. It changes no transaction and places no trade.</p>
       <NavBackfill />
+      <h2>Scheduled jobs</h2>
+      {jobs.items.length === 0 ? <p>No scheduled job has run.</p> : (
+        <ul>{jobs.items.map((j) => (
+          <li key={j.id}>{j.job} for {j.scheduled_for.slice(0, 10)}: {j.status}{j.note ? `, ${j.note}` : ""}</li>))}
+        </ul>)}
       <h2>Quarantine queue</h2>
       {quarantine.length === 0 ? <p>The queue is empty.</p> : (
         <ul>{quarantine.map((q, i) => (<li key={i}>{JSON.stringify(q)}</li>))}</ul>)}

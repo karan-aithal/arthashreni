@@ -63,7 +63,34 @@ export interface Recommendation {
   scenarios: { id: string; label: string; note: string; status: string; total_inr: string; total_pct: string }[];
   human_approval_required: boolean;
 }
-export interface Review { dataset: string; stored: boolean; recommendation: Recommendation }
+export interface Decision {
+  id: number; recommendation_id: number; line_id: number | null; period: string; subject: string | null;
+  action: string | null; recommended_inr: M | null; decision: string; reason: string; modified_inr: M | null; decided_at: string;
+}
+export interface Review {
+  dataset: string; stored: boolean; id: number | null; line_ids: number[]; decisions: Decision[]; recommendation: Recommendation;
+}
+export interface Decisions { dataset: string; items: Decision[] }
+export interface Fact { label: string; value: M }
+export interface EvidenceSet { dataset: string; items: Record<string, { title: string; notes: string[]; facts: Fact[] }> }
+export interface Plan {
+  dataset: string;
+  budgets: { effective_from: string; amount: M }[];
+  sips: { asset: string; platform: string; day_of_month: string; status: string; start_date: string; amount: M }[];
+  reserves: { name: string; kind: string; available: M; blocked: M; target: M }[];
+  ips: { version: number; approved_at: string; note: string | null; rules: Record<string, string>; facts: Fact[] } | null;
+  context: { field: string; certainty: string; value: M | null; text: string }[];
+}
+export interface Research {
+  dataset: string;
+  ipos: { ref: string; board: string; status: string; research_class: string; min_lot: M; facts: Record<string, string>; missing_facts: string[] }[];
+  news: { id: number; published_at: string; title: string; sources: string[]; url: string }[];
+  claims: { id: number; subject: string; claim: string; evidence_kind: string; evidence_id: number; recorded_at: string }[];
+}
+export interface Jobs {
+  dataset: string;
+  items: { id: number; job: string; scheduled_for: string; finished_at: string | null; status: string; note: string }[];
+}
 
 export interface Txn {
   id: number; trade_date: string; type: string; asset: string | null; account: string; currency: string;

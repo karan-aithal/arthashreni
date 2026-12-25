@@ -1,0 +1,13 @@
+{
+  "dataset": "DEMO",
+  "items": [
+    {
+      "finished_at": "2026-11-21T00:00:00+00:00",
+      "id": 1,
+      "job": "monthly",
+      "note": "waiting for your decision",
+      "scheduled_for": "2026-11-01T09:00:00+05:30",
+      "status": "OK"
+    }
+  ]
+}

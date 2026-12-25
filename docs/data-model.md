@@ -116,7 +116,7 @@ Deferred constraint trigger: per period, sums of SIP, NEW_ALLOCATION and RESERVE
 - **risk_levels** — `as_of, level (NORMAL, CAUTION, HIGH_RISK, SEVERE_STRESS), drivers JSONB`.
 - **alerts** — `id, dedupe_key UNIQUE, first_raised_at, last_seen_at, body JSONB (F2 fields), state (OPEN, ACKNOWLEDGED, CLOSED)`.
 - **recommendations** — `id, period, schema_version, payload JSONB, confidence (HIGH, MEDIUM, LOW), created_at, human_approval_required BOOLEAN CHECK (human_approval_required)`.
-- **decisions** (append-only) — `id, recommendation_id, line_id NULL, decision (APPROVE, REJECT, MODIFY, DEFER), reason TEXT NOT NULL, decided_at`. Recording a decision executes nothing.
+- **decisions** (append-only) — `id, recommendation_id, line_id NULL, decision (APPROVE, REJECT, MODIFY, DEFER), reason TEXT NOT NULL, modified_amount_inr NUMERIC(20,2) NULL, decided_at`. `modified_amount_inr` is allowed only on MODIFY (CHECK). A partial unique index allows one APPROVE or MODIFY per `line_id` (migration 0008, ADR-0032). Recording a decision executes nothing.
 
 ## 6. Local model (Phase 8, migration 0007; built)
 

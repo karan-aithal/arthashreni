@@ -1,4 +1,5 @@
-// The UI is read-only: no code path may send anything but GET, except the login form.
+// The UI writes in a few named places only: the login form, and lib/write.ts for the NAV history button
+// (ADR-0028) and for storing a month and recording a decision (ADR-0032). Nothing places or changes a trade.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,19 +11,26 @@ function files(dir: string): string[] {
   });
 }
 
-describe("read-only UI", () => {
+const ALLOWED: Record<string, string[]> = {
+  [join("src", "components", "NavBackfill.tsx")]: ["/sources/amfi-history/backfill"],
+  [join("src", "components", "Decide.tsx")]: ["/review/store", "/review/decisions"],
+};
+
+describe("writes", () => {
   const src = files("src");
-  it("sends no write request outside the login form and the NAV history button", () => {
+  it("sends a write request only from the login form and the one write helper", () => {
+    for (const f of src) {
+      if (f.endsWith(join("login", "page.tsx"))) continue;
+      const writes = readFileSync(f, "utf8").match(/method:\s*["'](POST|PUT|PATCH|DELETE)/gi) ?? [];
+      expect(writes.length, f).toBe(f === join("src", "lib", "write.ts") ? 1 : 0);
+    }
+  });
+  it("uses the write helper only for the allowed paths", () => {
     for (const f of src) {
       const text = readFileSync(f, "utf8");
-      const writes = text.match(/method:\s*["'](POST|PUT|PATCH|DELETE)/gi) ?? [];
-      if (f.endsWith(join("login", "page.tsx"))) continue;
-      if (f.endsWith(join("components", "NavBackfill.tsx"))) {
-        expect(writes).toHaveLength(1);
-        expect(text).toContain('fetch("/api/sources/amfi-history/backfill"');
-        continue;
-      }
-      expect(writes, f).toEqual([]);
+      const paths = [...text.matchAll(/\bpost(?:<[^(]*>)?\(\s*["'`]([^"'`]*)/g)].map((m) => m[1]);
+      expect(paths, f).toEqual(ALLOWED[f] ?? []);
+      if (text.includes("@/lib/write")) expect(Object.keys(ALLOWED), f).toContain(f);
     }
   });
   it("has no chat interface and no chart library (Phase 6 scope)", () => {

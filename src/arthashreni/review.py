@@ -220,7 +220,8 @@ def _history(db: Session, before: date) -> tuple[PastMove, ...]:
             """SELECT DISTINCT r.period, a.asset_class, l.action FROM decisions d
                JOIN recommendation_lines l ON l.id = d.line_id JOIN recommendations r ON r.id = l.recommendation_id
                JOIN ref.assets a ON a.id = l.asset_id
-               WHERE d.decision = 'APPROVE' AND l.action IN ('accumulate', 'reduce') AND r.period < :p"""
+               WHERE (d.decision = 'APPROVE' OR (d.decision = 'MODIFY' AND d.modified_amount_inr > 0))
+                 AND l.action IN ('accumulate', 'reduce') AND r.period < :p"""
         ),
         {"p": before},
     ).all()

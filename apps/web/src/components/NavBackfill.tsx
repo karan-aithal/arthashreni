@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { post } from "@/lib/write";
 
 type Run = { status: string; stored: number; quarantined: number; detail: string };
 
@@ -12,20 +13,7 @@ function summary(runs: Run[]): string {
   return `New NAVs stored: ${stored}. Quarantined for review: ${held}. ${end}`;
 }
 
-async function backfill(): Promise<Run[]> {
-  const me = await fetch("/api/auth/me", { credentials: "same-origin" });
-  if (!me.ok) throw new Error(`sign in again (${me.status})`);
-  const { csrf_token } = (await me.json()) as { csrf_token: string };
-  const res = await fetch("/api/sources/amfi-history/backfill", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "X-CSRF-Token": csrf_token },
-  });
-  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()) as Run[];
-}
-
-/** The only write in the UI besides login (ADR-0028): ask the API to fetch public AMFI NAV history. */
+/** Ask the API to fetch public AMFI NAV history (ADR-0028). */
 export function NavBackfill() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -34,7 +22,7 @@ export function NavBackfill() {
     setBusy(true);
     setMessage("Fetching NAV history from AMFI. The first run can take a few minutes.");
     try {
-      setMessage(summary(await backfill()));
+      setMessage(summary(await post<Run[]>("/sources/amfi-history/backfill")));
     } catch (e) {
       setMessage(`Could not fetch: ${e instanceof Error ? e.message : String(e)}`);
     } finally {

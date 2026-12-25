@@ -4,13 +4,22 @@ import { render } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import type { Health, Imports, M, Portfolio, Quarantine, Review, Risk, Transactions } from "@/lib/types";
+import type { Decisions, EvidenceSet, Health, Imports, Jobs, M, Plan, Portfolio, Quarantine, Research, Review, Risk, Transactions } from "@/lib/types";
 import { OverviewView } from "@/views/Overview";
 import { PortfolioView } from "@/views/Portfolio";
 import { TransactionsView } from "@/views/Transactions";
 import { DataQualityView } from "@/views/DataQuality";
 import { RiskView } from "@/views/Risk";
 import { ReportView } from "@/views/Report";
+import { DecisionsView } from "@/views/Decisions";
+import { PlanView } from "@/views/Plan";
+import { ResearchView } from "@/views/Research";
+import stored from "@fixtures/review-stored.json";
+import evidence from "@fixtures/evidence.json";
+import decisions from "@fixtures/decisions.json";
+import plan from "@fixtures/plan.json";
+import research from "@fixtures/research.json";
+import jobs from "@fixtures/jobs.json";
 import portfolio from "@fixtures/portfolio.json";
 import risk from "@fixtures/risk.json";
 import review from "@fixtures/review.json";
@@ -26,6 +35,12 @@ const T = transactions as unknown as Transactions;
 const I = imports as unknown as Imports;
 const H = health as unknown as Health;
 const Q = quarantine as unknown as Quarantine;
+const S = stored as unknown as Review;
+const E = evidence as unknown as EvidenceSet;
+const D = decisions as unknown as Decisions;
+const PL = plan as unknown as Plan;
+const RS = research as unknown as Research;
+const J = jobs as unknown as Jobs;
 
 const isM = (o: unknown): o is M =>
   typeof o === "object" && o !== null && "value" in o && "status" in o && "as_of" in o && "sources" in o;
@@ -37,6 +52,9 @@ function measuredIn(o: unknown, out: M[] = []): M[] {
   else if (typeof o === "object" && o !== null) Object.values(o).forEach((x) => measuredIn(x, out));
   return out;
 }
+
+const everything = () => measuredIn([P, R, T, S, E, D, PL, RS]);
+const cited = S.recommendation.lines.flatMap((l) => l.evidence_ids);
 
 // The Measured values each page promises to show (everything else in the response is deliberately not on the page).
 const xirr = P.returns.find((r) => r.measure === "XIRR")!.result;
@@ -55,21 +73,32 @@ const required: Record<string, M[]> = {
   "Risk Monitor": [...R.signals.map((s) => s.value), ...R.scenarios.flatMap((s) => [s.total_inr, s.total_pct])],
   "Data Quality and Sources": [],
   "Monthly Report": [],
+  "Stored Monthly Report": [
+    ...S.decisions.flatMap((d) => (d.modified_inr ? [d.modified_inr] : [])),
+    ...cited.flatMap((id) => E.items[id].facts.map((f) => f.value)),
+  ],
+  Decisions: D.items.flatMap((d) => [d.recommended_inr, d.modified_inr].filter((m): m is M => m !== null)),
+  Plan: measuredIn(PL),
+  Research: measuredIn(RS),
 };
 
 const pages: [string, () => ReactElement][] = [
   ["Overview", () => <OverviewView portfolio={P} risk={R} review={V} health={H} />],
   ["Portfolio", () => <PortfolioView p={P} />],
   ["Transactions and Imports", () => <TransactionsView t={T} imports={I} />],
-  ["Data Quality and Sources", () => <DataQualityView health={H} quarantine={Q} />],
+  ["Data Quality and Sources", () => <DataQualityView health={H} quarantine={Q} jobs={J} />],
   ["Risk Monitor", () => <RiskView r={R} />],
   ["Monthly Report", () => <ReportView review={V} />],
+  ["Stored Monthly Report", () => <ReportView review={S} evidence={E} />],
+  ["Decisions", () => <DecisionsView d={D} />],
+  ["Plan", () => <PlanView p={PL} />],
+  ["Research", () => <ResearchView r={RS} />],
 ];
 
 describe.each(pages)("%s", (name, view) => {
   it("shows no number that the API did not send", () => {
     const { container } = render(view());
-    const known = new Set(measuredIn(P).concat(measuredIn(R), measuredIn(T)).map((m) => m.value));
+    const known = new Set(everything().map((m) => m.value));
     const bare = new Set<string>(); // recommendation numbers are bare strings
     V.recommendation.lines.forEach((l) => bare.add(l.amount_inr));
     V.recommendation.scenarios.forEach((s) => (bare.add(s.total_inr), bare.add(s.total_pct)));
@@ -84,7 +113,7 @@ describe.each(pages)("%s", (name, view) => {
   it("puts status and as-of next to every number, and they match the API", () => {
     const { container } = render(view());
     const byValue = new Map<string, M[]>();
-    [...measuredIn(P), ...measuredIn(R), ...measuredIn(T)].forEach((m) => m.value !== null && byValue.set(m.value, [...(byValue.get(m.value) ?? []), m]));
+    everything().forEach((m) => m.value !== null && byValue.set(m.value, [...(byValue.get(m.value) ?? []), m]));
     for (const el of container.querySelectorAll<HTMLElement>("[data-measured]")) {
       const badge = el.querySelector("[data-status]");
       const time = el.querySelector("time");
@@ -138,7 +167,7 @@ describe("page content matches the API", () => {
     expect(tables[1].querySelectorAll("tbody tr").length).toBe(I.items.length);
   });
   it("data quality shows blocking state and every source", () => {
-    const { container } = render(<DataQualityView health={H} quarantine={Q} />);
+    const { container } = render(<DataQualityView health={H} quarantine={Q} jobs={J} />);
     expect(container.querySelectorAll("table tbody tr").length).toBe(H.sources.length);
     expect(container.textContent).toContain(H.blocks_monthly_review ? "blocked" : "Nothing blocks");
   });
@@ -166,5 +195,31 @@ describe("page content matches the API", () => {
     expect(getByTestId("overall-action").textContent).toBe(V.recommendation.overall_action);
     expect(container.textContent).toContain("Human approval required");
     expect(container.querySelectorAll("article").length).toBe(V.recommendation.lines.length);
+  });
+  it("a month that is not stored offers to store it and takes no decision", () => {
+    const { queryByRole, container } = render(<ReportView review={V} />);
+    expect(queryByRole("button", { name: "Store this month for decision" })).not.toBeNull();
+    expect(container.querySelectorAll("form").length).toBe(0);
+  });
+  it("a stored month shows each line's decisions and asks only about lines without a final one", () => {
+    const { queryByRole, container } = render(<ReportView review={S} evidence={E} />);
+    expect(queryByRole("button", { name: "Store this month for decision" })).toBeNull();
+    const articles = [...container.querySelectorAll("article")];
+    expect(articles.length).toBe(S.line_ids.length);
+    const final = new Set(S.decisions.filter((d) => d.decision === "APPROVE" || d.decision === "MODIFY").map((d) => d.line_id));
+    S.line_ids.forEach((id, i) => {
+      expect(articles[i].querySelector("form") === null).toBe(final.has(id));
+      S.decisions.filter((d) => d.line_id === id).forEach((d) => expect(articles[i].textContent).toContain(d.reason));
+    });
+    expect(articles[0].querySelector("details")?.textContent).toContain(E.items[cited[0]].title);
+  });
+  it("decision history, plan, research and jobs list what the API sent", () => {
+    const rows = (el: HTMLElement) => el.querySelectorAll("tbody tr").length;
+    expect(rows(render(<DecisionsView d={D} />).container)).toBe(D.items.length);
+    expect(rows(render(<PlanView p={PL} />).container)).toBe(PL.sips.length + PL.reserves.length + PL.ips!.facts.length + PL.context.length);
+    const research_ = render(<ResearchView r={RS} />).container;
+    expect(rows(research_)).toBe(RS.ipos.length);
+    RS.news.forEach((n) => expect(research_.querySelector(`a[href="${n.url}"]`)?.textContent).toBe(n.title));
+    expect(render(<DataQualityView health={H} quarantine={Q} jobs={J} />).container.textContent).toContain(J.items[0].note);
   });
 });

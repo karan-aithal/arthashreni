@@ -19,5 +19,10 @@ th, td { border-bottom: 1px solid var(--line); padding: 0.35rem 0.5rem; text-ali
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1.5rem; }
 dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; }
+fieldset { border: 1px solid var(--line); border-radius: 0.4rem; max-width: 40rem; }
+label { display: block; margin: 0.4rem 0; }
+label select, label input, label textarea { display: block; box-sizing: border-box; margin-top: 0.2rem; padding: 0.3rem; font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
+label textarea { width: 100%; }
+button { font: inherit; padding: 0.3rem 0.8rem; }
 .banner { border: 2px solid var(--warn); padding: 0.6rem 0.9rem; border-radius: 0.4rem; margin: 1rem 0; }
 .banner.bad { border-color: var(--bad); }

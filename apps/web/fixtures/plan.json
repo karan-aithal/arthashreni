@@ -1,0 +1,478 @@
+{
+  "budgets": [
+    {
+      "amount": {
+        "as_of": "2026-01-01T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "budget_settings:1"
+        ],
+        "status": "ok",
+        "value": "10000.00"
+      },
+      "effective_from": "2026-01-01"
+    }
+  ],
+  "context": [
+    {
+      "certainty": "KNOWN",
+      "field": "emergency_fund_inr",
+      "text": "",
+      "value": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "context:4"
+        ],
+        "status": "ok",
+        "value": "400000"
+      }
+    },
+    {
+      "certainty": "KNOWN",
+      "field": "essential_expenses_inr",
+      "text": "",
+      "value": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "context:3"
+        ],
+        "status": "ok",
+        "value": "50000"
+      }
+    },
+    {
+      "certainty": "KNOWN",
+      "field": "income_stable",
+      "text": "true",
+      "value": null
+    },
+    {
+      "certainty": "KNOWN",
+      "field": "planned_expenses",
+      "text": "[]",
+      "value": null
+    },
+    {
+      "certainty": "KNOWN",
+      "field": "take_home_income_inr",
+      "text": "",
+      "value": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "context:1"
+        ],
+        "status": "ok",
+        "value": "120000"
+      }
+    }
+  ],
+  "dataset": "DEMO",
+  "ips": {
+    "approved_at": "2026-11-21T00:00:00+00:00",
+    "facts": [
+      {
+        "label": "max holding",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.50"
+        }
+      },
+      {
+        "label": "country IN low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.55"
+        }
+      },
+      {
+        "label": "country IN high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.85"
+        }
+      },
+      {
+        "label": "country US low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.15"
+        }
+      },
+      {
+        "label": "country US high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.45"
+        }
+      },
+      {
+        "label": "currency INR low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.55"
+        }
+      },
+      {
+        "label": "currency INR high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.85"
+        }
+      },
+      {
+        "label": "currency USD low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.15"
+        }
+      },
+      {
+        "label": "currency USD high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.45"
+        }
+      },
+      {
+        "label": "cooldown months",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "3"
+        }
+      },
+      {
+        "label": "asset class MF low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.20"
+        }
+      },
+      {
+        "label": "asset class MF high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.50"
+        }
+      },
+      {
+        "label": "asset class ETF_IN low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.15"
+        }
+      },
+      {
+        "label": "asset class ETF_IN high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.35"
+        }
+      },
+      {
+        "label": "asset class GOLD_ETF low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.00"
+        }
+      },
+      {
+        "label": "asset class GOLD_ETF high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.10"
+        }
+      },
+      {
+        "label": "asset class EQUITY_IN low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.10"
+        }
+      },
+      {
+        "label": "asset class EQUITY_IN high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.35"
+        }
+      },
+      {
+        "label": "asset class EQUITY_US low",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.15"
+        }
+      },
+      {
+        "label": "asset class EQUITY_US high",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.45"
+        }
+      },
+      {
+        "label": "cost threshold pct",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.01"
+        }
+      },
+      {
+        "label": "max monthly mix change",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.10"
+        }
+      },
+      {
+        "label": "ipo monthly sinking inr",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0"
+        }
+      },
+      {
+        "label": "rebalance breach margin",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "0.05"
+        }
+      },
+      {
+        "label": "emergency fund min months",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "6"
+        }
+      },
+      {
+        "label": "planned expense window days",
+        "value": {
+          "as_of": "2026-11-21T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "ips:v1"
+          ],
+          "status": "ok",
+          "value": "180"
+        }
+      }
+    ],
+    "note": "DEMO IPS, approved automatically by the demo seed; synthetic, not advice",
+    "rules": {
+      "leftover rule": "RESERVE_NO_INFLATE",
+      "sale proceeds to": "RESERVE"
+    },
+    "version": 1
+  },
+  "reserves": [
+    {
+      "available": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "reserve:1"
+        ],
+        "status": "ok",
+        "value": "0"
+      },
+      "blocked": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "reserve:1"
+        ],
+        "status": "ok",
+        "value": "0"
+      },
+      "kind": "CASH_RESERVE",
+      "name": "Cash reserve",
+      "target": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "reserve:1"
+        ],
+        "status": "missing",
+        "value": null
+      }
+    },
+    {
+      "available": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "reserve:2"
+        ],
+        "status": "ok",
+        "value": "0"
+      },
+      "blocked": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "reserve:2"
+        ],
+        "status": "ok",
+        "value": "0"
+      },
+      "kind": "IPO_SINKING_FUND",
+      "name": "IPO sinking fund",
+      "target": {
+        "as_of": "2026-11-21T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "reserve:2"
+        ],
+        "status": "ok",
+        "value": "30000.00"
+      }
+    }
+  ],
+  "sips": [
+    {
+      "amount": {
+        "as_of": "2025-01-01T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "sip_mandates:1"
+        ],
+        "status": "ok",
+        "value": "2000.00"
+      },
+      "asset": "Demo Growth Equity Fund - Direct Growth",
+      "day_of_month": "6",
+      "platform": "ZERODHA_COIN",
+      "start_date": "2025-01-01",
+      "status": "ACTIVE"
+    }
+  ]
+}
