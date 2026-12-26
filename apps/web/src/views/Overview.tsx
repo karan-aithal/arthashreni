@@ -7,7 +7,7 @@ export function OverviewView({ portfolio: p, risk, review, health }: { portfolio
   return (
     <>
       <h1>Overview</h1>
-      <p>{p.dataset} dataset, valued as of {p.as_of}. FX rate type: {p.fx_rate_type}.</p>
+      <p>{p.dataset} dataset, valued as of {p.as_of}. FX rate type: {p.fx_rate_type ?? "none used"}.</p>
       {health.blocks_monthly_review && (
         <p className="banner bad" role="alert">The monthly review is blocked: unresolved ledger differences or quarantined data.</p>
       )}

@@ -9,7 +9,7 @@ export function PortfolioView({ p }: { p: Portfolio }) {
   return (
     <>
       <h1>Portfolio</h1>
-      <p>{p.dataset} dataset as of {p.as_of}. Values in INR at the {p.fx_rate_type} rate.</p>
+      <p>{p.dataset} dataset as of {p.as_of}. {p.fx_rate_type ? `Values in INR at the ${p.fx_rate_type} rate.` : "Values in INR. No FX rate used."}</p>
       <h2>Holdings</h2>
       <div className="scroll"><table>
         <caption>Holdings</caption>
