@@ -6,6 +6,7 @@ stored: only the figures the investor confirms."""
 
 import re
 import tomllib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -18,6 +19,8 @@ _ROW = re.compile(
     rf"^\s*(?:\d{{1,4}}\s+)?({_DATE})\s+(?:{_DATE}\s+)?(.*?)\s+((?:{_AMOUNT}\s+)*{_AMOUNT})\s*(Cr|Dr)?\.?\s*$",
     re.IGNORECASE,
 )
+_START = re.compile(rf"^\s*(?:\d{{1,4}}\s+)?{_DATE}(?:\s|$)")
+_TAIL = re.compile(rf"\s{_AMOUNT}\s+(?:{_AMOUNT}\s+)*{_AMOUNT}\s*(?:Cr|Dr)?\.?\s*$", re.IGNORECASE)
 _OPENING = re.compile(rf"(?:opening balance|brought forward|b/f)\D*?({_AMOUNT})", re.IGNORECASE)
 _CLOSING = re.compile(rf"(?:closing balance|carried forward)\D*?({_AMOUNT})", re.IGNORECASE)
 
@@ -120,12 +123,36 @@ def _chain(raw: list[_Raw], opening: Decimal | None) -> tuple[list[Row], str | N
     return rows, None
 
 
+def _join(lines: list[str]) -> Iterator[str]:
+    """A long description pushes the amounts onto a later line: put such a row back on one line."""
+    held: list[str] = []
+    for line in lines:
+        if _START.match(line):
+            yield from held
+            held = []
+            if _TAIL.search(line) or _OPENING.search(line) or _CLOSING.search(line):
+                yield line
+            else:
+                held = [line]
+        elif held:
+            held.append(line)
+            if _TAIL.search(line):
+                yield " ".join(part.strip() for part in held)
+                held = []
+            elif len(held) > 5:  # not a row after all
+                yield from held
+                held = []
+        else:
+            yield line
+    yield from held
+
+
 def parse(lines: list[str]) -> Statement:
     raw: list[_Raw] = []
     opening: Decimal | None = None
     closing: Decimal | None = None
     wrapped = False  # a description may continue on the next line, once
-    for line in lines:
+    for line in _join(lines):
         if m := _OPENING.search(line):
             opening = _number(m.group(1)) if opening is None else opening
             wrapped = False
