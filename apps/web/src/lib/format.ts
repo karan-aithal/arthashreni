@@ -2,9 +2,22 @@
 
 const DEC = /^(-?)(\d+)(?:\.(\d+))?$/;
 
+/** Python writes some decimals in exponent form ("0E-16"): move the point so they read as plain digits. */
+function plain(s: string): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d{1,3})$/.exec(s.trim());
+  if (!m) return s.trim();
+  const [, sign, int, frac = "", exp] = m;
+  const point = int.length + Number(exp);
+  const digits = "0".repeat(Math.max(1 - point, 0)) + int + frac;
+  const at = Math.max(point, 1);
+  const padded = digits.padEnd(at, "0");
+  const rest = padded.slice(at);
+  return sign + padded.slice(0, at) + (rest ? `.${rest}` : "");
+}
+
 /** Round a decimal string half-up (away from zero) to `dp` places using BigInt. Returns null if not a decimal. */
 export function roundDecimal(s: string, dp: number): string | null {
-  const m = DEC.exec(s.trim());
+  const m = DEC.exec(plain(s));
   if (!m) return null;
   const [, sign, int, frac = ""] = m;
   const digits = BigInt(int + frac.padEnd(dp, "0").slice(0, Math.max(frac.length, dp)));
@@ -44,7 +57,7 @@ export function fmtNum(s: string, dp = 2): string {
 
 /** A ratio (0.123) as a percentage ("12.30%") by moving the decimal point, not by multiplying a float. */
 export function fmtPct(s: string, dp = 2): string {
-  const m = DEC.exec(s.trim());
+  const m = DEC.exec(plain(s));
   if (!m) return s;
   const [, sign, int, frac = ""] = m;
   const padded = frac.padEnd(2, "0");

@@ -20,6 +20,12 @@ describe("decimal formatting works on strings, never floats", () => {
     expect(fmtInr("-999")).toBe("-₹999.00");
     expect(fmtInr("100000", 0)).toBe("₹1,00,000");
   });
+  it("reads the exponent form the API sends for some decimals", () => {
+    expect(fmtInr("0E-16")).toBe("₹0.00");
+    expect(fmtPct("0E-16")).toBe("0.00%");
+    expect(fmtInr("-1.5E+3")).toBe("-₹1,500.00");
+    expect(roundDecimal("1.25E-1", 2)).toBe("0.13");
+  });
   it("shows ratios as percentages by moving the point", () => {
     expect(fmtPct("0.1234")).toBe("12.34%");
     expect(fmtPct("-0.0004")).toBe("-0.04%");
