@@ -151,6 +151,12 @@ describe("page content matches the API", () => {
     expect(getByTestId("risk-level").textContent).toBe(R.level.level);
     expect(container.querySelector(`[data-value="${P.totals.value_inr.value}"]`)).not.toBeNull();
   });
+  it("says so when no FX rate was used, instead of leaving the name blank", () => {
+    const inr = { ...P, fx_rate_type: null };
+    const overview = render(<OverviewView portfolio={inr} risk={R} review={V} health={H} />).container.textContent;
+    expect(overview).toContain("FX rate type: none used.");
+    expect(render(<PortfolioView p={inr} />).container.textContent).toContain("No FX rate used.");
+  });
   it("portfolio has one row per holding, valued as the API says", () => {
     const { container } = render(<PortfolioView p={P} />);
     const rows = container.querySelector("table")!.querySelectorAll("tbody tr");

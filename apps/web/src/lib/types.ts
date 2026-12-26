@@ -23,7 +23,7 @@ export interface Holding {
 }
 export interface Slice { key: string; value_inr: M; weight: M }
 export interface Portfolio {
-  dataset: string; as_of: string; fx_rate_type: string;
+  dataset: string; as_of: string; fx_rate_type: string | null;
   totals: { holdings: number; value_inr: M; cost_inr: M; unrealised_inr: M; unrealised_pct: M; unvalued: string[] };
   invested_inr: M;
   returns: { measure: string; result: M; why: string }[];

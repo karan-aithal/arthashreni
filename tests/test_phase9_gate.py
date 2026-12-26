@@ -1,7 +1,8 @@
 """Phase 9 gate: a full DEMO month runs from ingestion to recorded approval; approval executes nothing; the audit
 trail is complete."""
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.demo import seed_demo, seed_demo_policy
 from arthashreni.demo_market import DEMO_TODAY, load_demo_market
+from arthashreni.policy.store import set_budget
 
 pytestmark = pytest.mark.usefixtures("ledger_db")
 PASSWORD = "correct horse battery"  # pragma: allowlist secret
@@ -162,3 +164,12 @@ def test_the_remaining_dashboard_modules(client: TestClient) -> None:
     assert {i["board"] for i in research["ipos"]} == {"MAINBOARD", "SME"}
     assert all(i["missing_facts"] for i in research["ipos"])
     assert (research["news"], research["claims"]) == ([], [])
+
+
+def test_plan_lists_only_the_budget_that_applies_from_each_date(client: TestClient) -> None:
+    effective = date.fromisoformat(get(client, "/plan")["budgets"][0]["effective_from"])
+    with session_scope("demo") as db:
+        set_budget(db, Decimal("11000"), effective)  # same date again: the newer row replaces the older
+    budgets = get(client, "/plan")["budgets"]
+    assert [b["effective_from"] for b in budgets].count(effective.isoformat()) == 1
+    assert budgets[0]["amount"]["value"] == "11000.00"

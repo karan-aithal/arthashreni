@@ -104,8 +104,9 @@ def plan(_: RequireSession) -> dict[str, Any]:
     with session_scope() as db:
         budgets = db.execute(
             text(
-                "SELECT id, monthly_budget_inr, effective_from FROM budget_settings "
-                "ORDER BY effective_from DESC, id DESC"
+                # one per date: the newest row for a date replaces older ones (policy.store.budget_for)
+                "SELECT DISTINCT ON (effective_from) id, monthly_budget_inr, effective_from "
+                "FROM budget_settings ORDER BY effective_from DESC, id DESC"
             )
         ).all()
         names = {int(r.id): str(r.name) for r in db.execute(text("SELECT id, name FROM ref.assets"))}
