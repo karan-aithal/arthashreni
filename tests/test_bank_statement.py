@@ -118,3 +118,19 @@ def test_nothing_is_recorded_without_a_yes(tmp_path: Path, ledger_db: str) -> No
     with session_scope("demo") as db:
         saved = pstore.load_context(db)["essential_expenses_inr"]
     assert (saved.value, saved.certainty.value) == ("20000.00", "ASSUMED")
+
+
+def test_amounts_pushed_onto_a_later_line_still_make_one_row() -> None:
+    statement = bank.parse(
+        [
+            "01/06/26 UPI-FIRST 0000000000000001 01/06/26 100.00 900.00",
+            "02/06/26 UPI-LONG",
+            "NARRATION-PART",
+            "0000000000000002 02/06/26 50.00 850.00",
+            "UPI-TRAILING",
+            "03/06/26 UPI-NEXT 0000000000000003 03/06/26 25.00 825.00",
+        ]
+    )
+    assert [r.amount for r in statement.rows] == [Decimal("-50.00"), Decimal("-25.00")]
+    assert "NARRATION-PART" in statement.rows[0].description
+    assert "UPI-TRAILING" in statement.rows[0].description

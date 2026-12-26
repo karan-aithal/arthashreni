@@ -45,3 +45,6 @@ graphify-out/
 
 # node
 node_modules/
+
+# payee names for statement import: personal, stays local
+config/bank_rules.toml
