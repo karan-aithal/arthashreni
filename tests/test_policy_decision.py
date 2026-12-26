@@ -102,6 +102,61 @@ def lines(rec: Recommendation, action: Action) -> list:  # type: ignore[type-arg
     return [ln for ln in rec.lines if ln.action is action]
 
 
+FUNDS = tuple(hold(i, "MF", v, refs=(f"AMFI:{i}",)) for i, v in ((1, "50000"), (2, "30000"), (3, "20000")))
+
+
+def fund_ips(mix: str = "1", **bands: tuple[str, str]) -> IPS:
+    return IPS(
+        asset_class_bands={"MF": band("0", "1")},
+        fund_bands={k.replace("_", ":"): band(*v) for k, v in bands.items()},
+        max_monthly_mix_change=D(mix),
+    )
+
+
+def buys(rec: Recommendation) -> dict[str, Decimal]:
+    return {ln.subject: ln.amount_inr for ln in lines(rec, Action.ACCUMULATE)}
+
+
+def test_fund_bands_direct_money_when_every_holding_is_one_class() -> None:
+    ips = fund_ips(AMFI_1=("0.3", "0.5"), AMFI_2=("0.2", "0.4"), AMFI_3=("0.3", "0.4"))
+    got = buys(decide(inp(ips=ips, holdings=FUNDS, costs=costs("MF"))))
+    assert list(got) == ["A3"]  # only the fund below the middle of its own band
+    # up to the middle of 30-40%: (0.35 * 100000 - 20000) / 0.65 is more than the budget, so the budget binds
+    assert got["A3"] == D("10000")
+
+
+def test_a_fund_target_caps_the_amount() -> None:
+    ips = fund_ips(AMFI_1=("0.4", "0.6"), AMFI_2=("0.2", "0.4"), AMFI_3=("0.2", "0.24"))
+    rec = decide(inp(ips=ips, holdings=FUNDS, costs=costs("MF")))
+    subjects = [ln.subject for ln in lines(rec, Action.ACCUMULATE)]
+    assert len(subjects) == len(set(subjects))  # one line per fund, however often it was topped up
+    # 2564.10 to reach the middle of 20-24%, then 476.20 more once the others have grown the total
+    assert buys(rec)["A3"] == D("3040.30")
+
+
+def test_the_monthly_mix_limit_counts_fund_weights() -> None:
+    ips = fund_ips("0.02", AMFI_1=("0.3", "0.5"), AMFI_2=("0.2", "0.4"), AMFI_3=("0.3", "0.4"))
+    assert buys(decide(inp(ips=ips, holdings=FUNDS, costs=costs("MF"))))["A3"] < D("3000")
+
+
+def test_a_fund_without_a_band_gets_nothing_and_says_why() -> None:
+    ips = fund_ips(AMFI_1=("0.3", "0.5"), AMFI_2=("0.2", "0.4"))
+    rec = decide(inp(ips=ips, holdings=FUNDS, costs=costs("MF")))
+    assert "A3" not in buys(rec)
+    assert any("A3: the IPS has fund bands but none for this fund" in w for w in rec.warnings)
+
+
+def test_a_fund_far_above_its_band_is_flagged_for_review_only() -> None:
+    ips = fund_ips(AMFI_1=("0.2", "0.3"), AMFI_2=("0.3", "0.4"), AMFI_3=("0.3", "0.4"))
+    review = lines(decide(inp(ips=ips, holdings=FUNDS, costs=costs("MF"))), Action.REVIEW)
+    assert [ln.subject for ln in review] == ["A1"]
+
+
+def test_fund_bands_must_fit_inside_the_fund_class() -> None:
+    with pytest.raises(ValueError, match="fund bands"):
+        fund_ips(AMFI_1=("0.6", "0.7"), AMFI_2=("0.6", "0.7"))
+
+
 def assert_money_adds_up(rec: Recommendation) -> None:
     e = rec.envelope
     assert (

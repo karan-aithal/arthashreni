@@ -191,6 +191,35 @@ def test_cli_ips_draft_and_approve(tmp_path: Path) -> None:
         pstore.approve_ips(db, v, "restore demo IPS")
 
 
+def test_cli_fund_bands_are_checked_and_matched_to_held_funds(tmp_path: Path) -> None:
+    from arthashreni.demo import DEMO_IPS
+    from arthashreni.policy.ips import IPS
+
+    with session_scope("demo") as db:
+        rows = db.execute(
+            text(
+                "SELECT DISTINCT a.isin, a.amfi_code FROM transactions t JOIN ref.assets a ON a.id = t.asset_id "
+                "WHERE a.asset_class = 'MF'"
+            )
+        ).all()
+    refs = [r.isin or f"AMFI:{r.amfi_code}" for r in rows]
+    f = tmp_path / "ips.json"
+
+    def draft(keys: list[str], ok: bool = True) -> str:
+        bands = {k: {"low": "0", "high": "1"} for k in keys}
+        f.write_text(json.dumps({**DEMO_IPS, "fund_bands": bands}))
+        return run("ips", "draft", str(f), ok=ok)
+
+    assert "AMFI:000000" in draft(["AMFI:000000"], ok=False)  # not a registered fund
+    version = draft(refs).split("version ")[1].split()[0]
+    run("ips", "approve", version, "--note", "fund bands")
+    out = run("review", "run", "--period", "2026-11-01", "--date", str(DEMO_TODAY))
+    assert "none for this fund" not in out  # every held fund was matched to its band
+    with session_scope("demo") as db:  # restore the demo IPS
+        v = pstore.create_ips_draft(db, IPS.model_validate(DEMO_IPS))
+        pstore.approve_ips(db, v, "restore demo IPS")
+
+
 def test_cli_risk_run_and_review_commit_decide_close() -> None:
     out = run("risk", "run", "--date", str(DEMO_TODAY))
     assert "DEMO risk on 2026-11-10" in out and "(not a prediction)" in out and "macro:rates" in out

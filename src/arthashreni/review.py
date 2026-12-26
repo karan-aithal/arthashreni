@@ -230,6 +230,10 @@ def _history(db: Session, before: date) -> tuple[PastMove, ...]:
 
 def _holdings(db: Session, report: PortfolioReport, risk: RiskRun, failed: set[int]) -> list[Holding]:
     platforms = {int(r[0]): str(r[1]) for r in db.execute(text("SELECT id, platform FROM accounts")).all()}
+    refs = {
+        int(r.id): tuple(x for x in (r.isin, f"AMFI:{r.amfi_code}" if r.amfi_code else None) if x)
+        for r in db.execute(text("SELECT id, isin, amfi_code FROM ref.assets")).all()
+    }
     seen: dict[int, Holding] = {}
     for hv in sorted(report.holdings, key=lambda x: -(x.value_inr.value or ZERO)):
         a = hv.position.asset
@@ -240,7 +244,7 @@ def _holdings(db: Session, report: PortfolioReport, risk: RiskRun, failed: set[i
         seen[a.id] = Holding(
             a.id, a.name, a.asset_class, a.country, a.currency, platforms.get(hv.position.account_id, "OTHER"),
             value, hv.price.status, hv.price.as_of.date(), a.sector, a.fund_house, a.id in failed,
-            risk.vetoes.get(a.id, ()), theme=a.theme, fund_category=a.fund_category,
+            risk.vetoes.get(a.id, ()), theme=a.theme, fund_category=a.fund_category, refs=refs.get(a.id, ()),
         )  # fmt: skip
     return list(seen.values())
 

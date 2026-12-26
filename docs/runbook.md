@@ -159,6 +159,9 @@ arthashreni budget set 10000 --from 2026-01-01        # one budget for all asset
 arthashreni sip add AMFI:123456 --account COIN --amount 2000 --day 6 --start 2025-01-01 --platform ZERODHA_COIN
 arthashreni reserve add "Cash reserve" --kind CASH_RESERVE
 arthashreni context set emergency_fund_inr 400000 --certainty KNOWN   # see `context show` for the fields
+arthashreni context import-statement ~/statement.pdf   # proposes income, essentials, EMIs (ADR-0034)
+# in ips.json, per-fund bands if all holdings are mutual funds (ADR-0033):
+#   "fund_bands": {"AMFI:123456": {"low": "0.2", "high": "0.3"}, ...}
 arthashreni ips template > ips.json                    # an example only: the bands are yours
 arthashreni ips draft ips.json                         # stored as a DRAFT, never used
 arthashreni ips approve 1 --note "why"                 # only you approve
