@@ -37,3 +37,5 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0030 | Research conventions: holdings files, news, IPO checklist, claims (Phase 7) | Accepted |
 | 0031 | Local LLM layer: LM Studio / llama.cpp, checks and their limits (Phase 8) | Accepted |
 | 0032 | Approval workflow in the web UI: store a month, record decisions (Phase 9; amends 0028) | Accepted |
+| 0033 | Allocating new money when the portfolio is one asset class (option B: a band per fund) | Accepted |
+| 0034 | Personal context from a bank statement PDF: code reads, the investor confirms | Accepted |

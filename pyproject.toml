@@ -8,6 +8,7 @@ dependencies = [
     "apscheduler>=3.11,<4",
     "argon2-cffi>=25.1.0",
     "casparser>=1.4.1",
+    "pypdfium2>=5.0",
     "defusedxml>=0.7.1",
     "exchange-calendars>=4.13",
     "fastapi>=0.162.4",
@@ -78,7 +79,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["pyrage", "pyrage.*", "casparser", "casparser.*", "exchange_calendars", "exchange_calendars.*"]
+module = ["pyrage", "pyrage.*", "casparser", "casparser.*", "pypdfium2", "pypdfium2.*", "exchange_calendars", "exchange_calendars.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

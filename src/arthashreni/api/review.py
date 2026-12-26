@@ -180,7 +180,7 @@ def _ips_evidence(db: Session, version: int) -> dict[str, Any]:
             "label": f"{group.removesuffix('_bands').replace('_', ' ')} {name} {edge}",
             "value": _fact(Decimal(str(value)), row.approved_at, f"ips:v{version}"),
         }
-        for group in ("asset_class_bands", "country_bands", "currency_bands")
+        for group in ("asset_class_bands", "country_bands", "currency_bands", "fund_bands")
         for name, band in row.body.get(group, {}).items()
         for edge, value in band.items()
     ]

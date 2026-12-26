@@ -11,9 +11,10 @@ from typing import Annotated, Any
 
 import typer
 
-from arthashreni.core.config import get_settings
+from arthashreni.core.config import PROJECT_ROOT, get_settings
 from arthashreni.db.session import session_scope
-from arthashreni.ledger.assets import resolve_asset
+from arthashreni.ingestion import bank
+from arthashreni.ledger.assets import UnknownAsset, resolve_asset
 from arthashreni.ledger.repository import account_ids
 from arthashreni.policy import store as pstore
 from arthashreni.policy.context import FIELDS, Certainty
@@ -163,6 +164,13 @@ def ips_draft(json_file: Path) -> None:
     """Validate and store an IPS as a DRAFT. A draft is never used for allocation."""
     ips = IPS.model_validate_json(json_file.read_text())
     with session_scope() as db:
+        for ref in ips.fund_bands:  # a mistyped key would silently match no fund
+            try:
+                is_fund = resolve_asset(db, get_settings().dataset, ref).asset_class == "MF"
+            except UnknownAsset:
+                is_fund = False
+            if not is_fund:
+                _fail(f"fund band {ref!r} is not a registered mutual fund (use ISIN or AMFI:<code>)")
         v = pstore.create_ips_draft(db, ips)
     typer.echo(
         f"IPS draft version {v} stored. Not approved: run `ips approve {v} --note ...` after reading it."
@@ -194,6 +202,44 @@ def context_set(
         _fail(f"unknown field {field!r}")
     with session_scope() as db:
         pstore.set_context(db, field, json.loads(value), Certainty(certainty))
+    typer.echo("recorded")
+
+
+@context_app.command("import-statement")
+def context_import_statement(pdf: Path) -> None:
+    """Read a bank statement PDF on this machine and propose monthly figures (ADR-0034). Nothing is recorded
+    without your yes, and no statement row is stored."""
+    try:
+        try:
+            lines = bank.read_lines(pdf)
+        except bank.StatementError as e:
+            if "password" not in str(e).lower():
+                raise
+            lines = bank.read_lines(pdf, typer.prompt("PDF password", hide_input=True))
+        statement = bank.parse(lines)
+        figures = bank.summarise(statement, bank.load_rules(PROJECT_ROOT / "config" / "bank_rules.toml"))
+    except bank.StatementError as e:
+        _fail(str(e))
+    for note in statement.notes:
+        typer.echo(f"note: {note}")
+    typer.echo(f"{len(statement.rows)} rows, {figures.first} to {figures.last}; every balance adds up.")
+    for month, totals in sorted(figures.by_month.items()):
+        typer.echo(f"{month}: " + ", ".join(f"{k} {v}" for k, v in sorted(totals.items())))
+    if figures.unmatched:
+        typer.echo("Largest payments no rule placed (add words to config/bank_rules.toml):")
+        for description, amount in figures.unmatched[:10]:
+            typer.echo(f"  {amount}  {description}")
+    if not figures.proposed:
+        _fail("no row matched a rule: nothing to record")
+    typer.echo(f"Monthly averages over {figures.months} month(s); EMIs are counted in essential expenses:")
+    for field, value in figures.proposed.items():
+        typer.echo(f"  {field} = {value}")
+    if not typer.confirm("Record these as ASSUMED?", default=False):
+        typer.echo("Nothing recorded.")
+        return
+    with session_scope() as db:
+        for field, value in figures.proposed.items():
+            pstore.set_context(db, field, str(value), Certainty.ASSUMED)
     typer.echo("recorded")
 
 

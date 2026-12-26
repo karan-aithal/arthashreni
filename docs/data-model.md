@@ -104,7 +104,7 @@ Deferred constraint trigger: per period, sums of SIP, NEW_ALLOCATION and RESERVE
 **reserves** — `id, name, kind (CASH_RESERVE, IPO_SINKING_FUND), target_inr NULL`.
 **reserve_ledger** (append-only) — `id, reserve_id, entry_date, kind (TRANSFER_IN, USE, DIVIDEND_IN, SALE_PROCEEDS_IN, IPO_BLOCK, IPO_RELEASE, IPO_ALLOT), amount_inr > 0, approved_line_id NULL (required for USE), sweep_period NULL (unique per reserve: the month-close sweep is idempotent), note`. Balance (sum) must never go negative: enforced by a constraint trigger that rejects the insert.
 
-**ips_versions** — `id, version INT, status (DRAFT, APPROVED, SUPERSEDED), body JSONB (validated by Pydantic schema), approved_at NULL, approved_note NULL`. Unique partial index: at most one `APPROVED`.
+**ips_versions** — `id, version INT, status (DRAFT, APPROVED, SUPERSEDED), body JSONB (validated by Pydantic schema; optional `fund_bands` per mutual fund, ADR-0033), approved_at NULL, approved_note NULL`. Unique partial index: at most one `APPROVED`.
 
 **personal_context** — `field, value JSONB, certainty (KNOWN, ASSUMED, UNKNOWN), updated_at`. History via new rows.
 

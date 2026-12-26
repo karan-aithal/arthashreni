@@ -64,6 +64,13 @@ class Holding:
     )  # advisory inputs (quality, valuation)
     theme: str | None = None
     fund_category: str | None = None  # MF only: EQUITY, HYBRID, DEBT; None = unknown, counted as equity
+    refs: tuple[str, ...] = ()  # ISIN and AMFI:<code>, to match the IPS fund bands
+
+
+def _fund_band(ips: IPS, h: Holding) -> Band | None:
+    if h.asset_class != "MF":
+        return None
+    return next((ips.fund_bands[r] for r in h.refs if r in ips.fund_bands), None)
 
 
 def _risky(h: Holding) -> bool:
@@ -132,6 +139,7 @@ class _Plan:
     def __init__(self, inp: DecisionInput, ips: IPS) -> None:
         self.inp, self.ips = inp, ips
         self.val = {h.asset_id: h.value_inr for h in inp.holdings}
+        self.val0 = dict(self.val)
         self.v0 = sum(self.val.values(), ZERO)
         self.cls0: dict[str, Decimal] = {}
         for h in inp.holdings:
@@ -153,23 +161,31 @@ class _Plan:
         return self.v0 + self.added
 
     def turnover(self, h: Holding, x: Decimal) -> Decimal:
-        """Half the sum of absolute class-weight changes against the start of the month, if `x` goes to `h`."""
+        """Half the sum of absolute class-weight changes against the start of the month, if `x` goes to `h`.
+        With fund bands, moves between funds count too: the larger of the two."""
         total = self.total() + x
         classes = {h2.asset_class for h2 in self.inp.holdings}
-        return (
-            sum(
-                (
-                    abs(
-                        (self.group(lambda g, c=c: g.asset_class == c) + (x if c == h.asset_class else ZERO))
-                        / total
-                        - self.cls0.get(c, ZERO) / self.v0
-                    )
-                    for c in classes
-                ),
-                ZERO,
-            )
-            / 2
+        by_class = sum(
+            (
+                abs(
+                    (self.group(lambda g, c=c: g.asset_class == c) + (x if c == h.asset_class else ZERO))
+                    / total
+                    - self.cls0.get(c, ZERO) / self.v0
+                )
+                for c in classes
+            ),
+            ZERO,
         )
+        if not self.ips.fund_bands:
+            return by_class / 2
+        by_asset = sum(
+            (
+                abs((v + (x if a == h.asset_id else ZERO)) / total - self.val0[a] / self.v0)
+                for a, v in self.val.items()
+            ),
+            ZERO,
+        )
+        return max(by_class, by_asset) / 2
 
     def room(
         self,
@@ -183,10 +199,11 @@ class _Plan:
         """Largest addition to `h` (at most `ceiling`, the money available) that keeps every limit, and the limit
         that binds. The ceiling matters when no limit applies: the room is then unbounded and cannot be tested."""
         ips, total = self.ips, self.total()
+        fund = _fund_band(ips, h)
         limits: list[tuple[Decimal, str]] = [
             (
                 _cap_room(self.group(lambda g: g.asset_class == h.asset_class), band.mid, total)
-                if to_target
+                if to_target and fund is None
                 else INF,
                 "class target",
             ),
@@ -195,6 +212,10 @@ class _Plan:
                 "class band high",
             ),
         ]
+        if fund is not None:
+            if to_target:
+                limits.append((_cap_room(self.val[h.asset_id], fund.mid, total), "fund target"))
+            limits.append((_cap_room(self.val[h.asset_id], fund.high, total), "fund band high"))
         if h.country in ips.country_bands:
             limits.append(
                 (
@@ -262,6 +283,8 @@ def _exclusions(h: Holding, inp: DecisionInput, ips: IPS, liq: Liquidity) -> lis
         out.append("the investor flagged the thesis as failed")
     if h.asset_class not in ips.asset_class_bands:
         out.append(f"the IPS has no band for {h.asset_class}")
+    if ips.fund_bands and h.asset_class == "MF" and _fund_band(ips, h) is None:
+        out.append("the IPS has fund bands but none for this fund")
     for m in inp.history:
         if (
             m.asset_class == h.asset_class
@@ -451,8 +474,11 @@ def decide(inp: DecisionInput) -> Recommendation:
                         or h.asset_class not in held_classes
                     ):
                         continue
-                    band = ips.asset_class_bands[h.asset_class]
-                    w = plan.class_value(h.asset_class) / plan.total()
+                    cls_band = ips.asset_class_bands[h.asset_class]
+                    fund = _fund_band(ips, h)
+                    band = cls_band if fund is None else fund
+                    held = plan.class_value(h.asset_class) if fund is None else plan.val[h.asset_id]
+                    w = held / plan.total()
                     if w >= band.mid:
                         continue
                     tier = 0 if w < band.low else 1
@@ -474,7 +500,11 @@ def decide(inp: DecisionInput) -> Recommendation:
                     )
                     scores[h.asset_id] = sc
                     ranked.append(
-                        ((tier, -round((sc.total or Decimal("0.5")) * 10), -(band.mid - w), h.name), h, band)
+                        (
+                            (tier, -round((sc.total or Decimal("0.5")) * 10), -(band.mid - w), h.name),
+                            h,
+                            cls_band,
+                        )
                     )
                 if not ranked or free < PAISE:
                     break
@@ -497,14 +527,20 @@ def decide(inp: DecisionInput) -> Recommendation:
                         h.name,
                     )
                     continue
-                e = EnvelopeLine(kind=Kind.NEW_ALLOCATION, amount_inr=x, asset_id=h.asset_id)
-                env_lines.append(e)
                 plan.put(h.asset_id, x)
                 free -= x
-                allocated[h.asset_id] = x
-                notes.setdefault(h.asset_id, []).extend(
-                    [f"below its IPS band target; limited by {binding}", check.note]
+                again = h.asset_id in allocated  # others received money since, so it is below target again
+                allocated[h.asset_id] = allocated.get(h.asset_id, ZERO) + x
+                e = EnvelopeLine(
+                    kind=Kind.NEW_ALLOCATION, amount_inr=allocated[h.asset_id], asset_id=h.asset_id
                 )
+                if again:  # one line per holding
+                    env_lines = [e if old.asset_id == h.asset_id else old for old in env_lines]
+                else:
+                    env_lines.append(e)
+                    notes.setdefault(h.asset_id, []).extend(
+                        [f"below its IPS band target; limited by {binding}", check.note]
+                    )
             for e in env_lines:
                 h = by_id[e.asset_id] if e.asset_id is not None else None
                 assert h is not None
@@ -549,6 +585,25 @@ def decide(inp: DecisionInput) -> Recommendation:
                             f"{cls} is {w:.1%}, above its band high {band.high:.0%} by more than the {ips.rebalance_breach_margin:.0%} margin",
                             "new contributions come first; any sale needs tax, cost, thesis and alternatives shown (tax unavailable: no verified rule)",
                         ],
+                    )
+            for h in inp.holdings:
+                fund = _fund_band(ips, h)
+                if ips.fund_bands and h.asset_class == "MF" and fund is None:
+                    warnings.append(f"{h.name}: the IPS has fund bands but none for this fund")
+                if fund is None:
+                    continue
+                w = plan.val[h.asset_id] / plan.total()
+                if w > fund.high + ips.rebalance_breach_margin:
+                    line(
+                        Action.REDUCE if h.thesis_failed else Action.REVIEW,
+                        ZERO,
+                        h.name,
+                        [
+                            f"{h.name} is {w:.1%}, above its fund band high {fund.high:.0%} by more than the {ips.rebalance_breach_margin:.0%} margin",
+                            "new contributions come first; any sale needs tax, cost, thesis and alternatives shown (tax unavailable: no verified rule)",
+                        ],
+                        None,
+                        h,
                     )
             # reserve use (B2): outside the month's budget, explicit and separate. The investor chose the asset, so
             # the class target does not limit it; the bands, concentration limits, data gates and cost rule still do.

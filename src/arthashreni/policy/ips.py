@@ -48,6 +48,8 @@ class IPS(BaseModel):
     asset_class_bands: dict[str, Band]
     country_bands: dict[str, Band] = {}
     currency_bands: dict[str, Band] = {}
+    # per mutual fund (ADR-0033), keyed by ISIN or AMFI:<code>; shares of the whole portfolio
+    fund_bands: dict[str, Band] = {}
     rebalance_breach_margin: Decimal = Field(default=Decimal("0.05"), ge=0, le=1)  # sales only beyond this
     max_monthly_mix_change: Decimal = Field(
         default=Decimal("0.05"), gt=0, le=1
@@ -78,6 +80,14 @@ class IPS(BaseModel):
                 raise ValueError(f"{name} bands cannot add up to 100%")
         if not self.asset_class_bands:
             raise ValueError("an IPS needs asset class bands")
+        if self.fund_bands:
+            mf = self.asset_class_bands.get("MF")
+            lows = sum((b.low for b in self.fund_bands.values()), Decimal(0))
+            highs = sum((b.high for b in self.fund_bands.values()), Decimal(0))
+            if mf is None or lows > mf.high or highs < mf.low:
+                raise ValueError("fund bands do not fit inside the MF asset class band")
+            if any(k != k.strip().upper() for k in self.fund_bands):
+                raise ValueError("fund bands are keyed by ISIN or AMFI:<code>, in capitals")
         return self
 
 
