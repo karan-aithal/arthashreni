@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from arthashreni.core.config import PROJECT_ROOT, get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.ingestion import bank
-from arthashreni.ledger.assets import UnknownAsset, resolve_asset
+from arthashreni.ledger.assets import resolve_asset
 from arthashreni.ledger.repository import account_ids
 from arthashreni.policy import store as pstore
 from arthashreni.policy.context import FIELDS, Certainty
@@ -220,13 +220,8 @@ def ips_draft(json_file: Path) -> None:
     """Validate and store an IPS as a DRAFT. A draft is never used for allocation."""
     ips = IPS.model_validate_json(json_file.read_text())
     with session_scope() as db:
-        for ref in ips.fund_bands:  # a mistyped key would silently match no fund
-            try:
-                is_fund = resolve_asset(db, get_settings().dataset, ref).asset_class == "MF"
-            except UnknownAsset:
-                is_fund = False
-            if not is_fund:
-                _fail(f"fund band {ref!r} is not a registered mutual fund (use ISIN or AMFI:<code>)")
+        if bad := pstore.unknown_fund_bands(db, get_settings().dataset, ips):
+            _fail(f"fund band {bad[0]!r} is not a registered mutual fund (use ISIN or AMFI:<code>)")
         v = pstore.create_ips_draft(db, ips)
     typer.echo(
         f"IPS draft version {v} stored. Not approved: run `ips approve {v} --note ...` after reading it."

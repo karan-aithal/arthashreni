@@ -16,6 +16,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from arthashreni.core.config import Dataset
+from arthashreni.ledger.assets import UnknownAsset, resolve_asset
 from arthashreni.ledger.fingerprint import fingerprint
 from arthashreni.ledger.models import NewTxn
 from arthashreni.ledger.reconciliation import reconcile_all
@@ -243,6 +245,18 @@ def reserve_add(
 
 
 # ---- IPS and personal context ----------------------------------------------------------------------------
+
+
+def unknown_fund_bands(db: Session, dataset: Dataset, ips: IPS) -> list[str]:
+    """Fund band keys that match no registered mutual fund: a mistyped one would silently limit nothing."""
+    bad = []
+    for ref in ips.fund_bands:
+        try:
+            if resolve_asset(db, dataset, ref).asset_class != "MF":
+                bad.append(ref)
+        except UnknownAsset:
+            bad.append(ref)
+    return bad
 
 
 def create_ips_draft(db: Session, ips: IPS) -> int:

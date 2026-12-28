@@ -42,4 +42,5 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0035 | Expected SIP instalments and failure notifications | Accepted |
 | 0036 | Statement upload in the web UI (amends 0028) | Accepted |
 | 0037 | Spend tracking from bank statements: monthly totals only (amends 0028, extends 0034) | Accepted |
+| 0038 | Personal context and IPS setup in the web UI (amends 0028) | Accepted |
 | 0039 | Daily headlines from official news feeds (amends 0030) | Accepted |
