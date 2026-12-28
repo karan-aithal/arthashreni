@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     llm_url: str = "http://127.0.0.1:1234/v1"
     llm_model: str = "qwen/qwen3.5-4b"
     llm_embed_model: str = "text-embedding-nomic-embed-text-v1.5"
+    llm_start_command: str | None = None  # run before the monthly explanation when no server answers
 
     def consented(self) -> set[str]:
         return {x.strip() for x in self.consented_sources.split(",") if x.strip()}

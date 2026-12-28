@@ -1,6 +1,6 @@
 import { DecisionForm, StoreMonth } from "@/components/Decide";
 import { Num, Stated } from "@/components/M";
-import type { Decision, EvidenceSet, Review } from "@/lib/types";
+import type { Decision, EvidenceSet, Explanation, Review } from "@/lib/types";
 
 const FINAL = ["APPROVE", "MODIFY"];
 const hasMoney = (amount: string) => /[1-9]/.test(amount);
@@ -38,6 +38,21 @@ function Evidence({ ids, evidence }: { ids: string[]; evidence: EvidenceSet }) {
         );
       })}
     </details>
+  );
+}
+
+function ModelText({ x }: { x: Explanation }) {
+  return (
+    <section>
+      <h2>Explanation by the local model</h2>
+      {x.text ? (
+        <>
+          {!x.current && <p className="banner bad" role="note">The review has changed since this was written. Trust the figures on this page, not this text.</p>}
+          <p>{x.text.replace(/\[E:/g, "[")}</p>
+          <p><small>Written on {x.written_at.slice(0, 10)} by {x.model} on this computer. Numbers and sources were checked by code; the meaning was not, so a sentence can still be wrong. It has no effect on the recommendation.</small></p>
+        </>
+      ) : <p>No explanation this month: {x.note}. The report above is complete without it.</p>}
+    </section>
   );
 }
 
@@ -114,6 +129,7 @@ export function ReportView({ review, evidence, onChange = () => {} }: { review: 
           <tr key={s.id}><th scope="row">{s.label}</th><td><Stated value={s.total_inr} status={s.status} asOf={r.review_date} /></td><td><Stated value={s.total_pct} kind="pct" status={s.status} asOf={r.review_date} /></td></tr>))}
         </tbody>
       </table></div>
+      {review.explanation && <ModelText x={review.explanation} />}
       <p>Sources: {r.sources.join(", ")}</p>
     </>
   );

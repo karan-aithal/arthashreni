@@ -3,9 +3,14 @@ retrieves news with provenance, and logs every model call. It runs after the dec
 it."""
 
 import hashlib
+import json
+import logging
+import shlex
+import subprocess
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -14,7 +19,11 @@ from sqlalchemy.orm import Session
 from arthashreni.ai.client import LLMUnavailable, LocalModel
 from arthashreni.ai.explain import Call, Explanation, Model, explain
 from arthashreni.ai.verify import NUMBER, Fact, Payload
+from arthashreni.core.config import Dataset, get_settings
+from arthashreni.db.session import session_scope
 from arthashreni.policy.recommendation import Action, Recommendation
+
+log = logging.getLogger(__name__)
 
 # A model obeying injected text could write "sell everything": no number, valid citation. So a trade word is
 # accepted only when the recommendation itself carries the matching action.
@@ -22,6 +31,10 @@ SELL_WORDS = ("sell", "sells", "selling", "redeem", "redemption", "exit", "liqui
 BUY_WORDS = ("buy", "buys", "buying")
 ALWAYS_BANNED = ("cancel", "panic", "guaranteed")
 NEWS_LIMIT = 3
+START_TIMEOUT_S = 300  # loading a model from disk
+# Shown on the page in place of `Explanation.note`, which can quote the rejected text itself.
+REJECTED = "the model's text did not pass the checks"
+UNAVAILABLE = "the local model did not answer"
 
 
 @dataclass(frozen=True)
@@ -162,3 +175,69 @@ def explain_review(
     return explain(
         build_payload(rec, level_drivers, news), "", model, lambda c: log_call(db, c, quantization)
     )
+
+
+# ---- the saved explanation of a month (ADR-0040) ---------------------------------------------------------
+
+
+def _path(dataset: Dataset, period: date) -> Path:
+    return get_settings().data_dir / "reports" / f"explanation-{dataset}-{period:%Y-%m}.json"
+
+
+def _digest(rec: Recommendation) -> str:
+    """Changes when anything the explanation talks about changes (not when only the date moves on)."""
+    about = rec.model_dump_json(include={"envelope", "overall_action", "risk_level", "confidence", "lines"})
+    return hashlib.sha256(about.encode()).hexdigest()
+
+
+def save_explanation(dataset: Dataset, rec: Recommendation, out: Explanation, model: str) -> None:
+    path = _path(dataset, rec.period)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    saved = {
+        "text": out.text if out.source == "llm" else "",
+        "note": "" if out.source == "llm" else REJECTED if "rejected" in out.note[:20] else UNAVAILABLE,
+        "model": model,
+        "written_at": datetime.now(UTC).isoformat(),
+        "digest": _digest(rec),
+    }
+    path.write_text(json.dumps(saved))
+    path.chmod(0o600)
+
+
+def load_explanation(dataset: Dataset, rec: Recommendation) -> dict[str, Any] | None:
+    """What was written about this month; `current` is false once the recommendation says something else."""
+    try:
+        saved: dict[str, Any] = json.loads(_path(dataset, rec.period).read_text())
+        saved["current"] = saved.pop("digest") == _digest(rec)
+    except (OSError, ValueError, KeyError):
+        return None
+    return saved
+
+
+def start_server(model: LocalModel) -> None:
+    """Run the investor's own start command when no model server answers. Without one, nothing is started."""
+    command = get_settings().llm_start_command
+    if command and not model.reachable():
+        # the command comes from the investor's .env, never from data
+        subprocess.run(shlex.split(command), check=True, capture_output=True, timeout=START_TIMEOUT_S)
+
+
+def explain_draft(
+    dataset: Dataset, rec: Recommendation, level_drivers: tuple[str, ...], model: LocalModel | None = None
+) -> str:
+    """The step after the monthly draft. It never raises: the review is complete without it (invariant 13).
+    News is left out: this text is about the draft, and headlines tempt the model to invent a link."""
+    s = get_settings()
+    try:
+        model = model or LocalModel(s.llm_url, s.llm_model)
+        try:
+            start_server(model)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            log.warning("model start command failed: %s", type(exc).__name__)
+        with session_scope(dataset) as db:
+            out = explain_review(db, rec, level_drivers, model)
+        save_explanation(dataset, rec, out, model.name)
+    except Exception:
+        log.exception("the explanation step failed")
+        return "FAILED"
+    return out.source

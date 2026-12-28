@@ -53,6 +53,13 @@
       "subject": "Demo Growth Equity Fund - Direct Growth"
     }
   ],
+  "explanation": {
+    "current": false,
+    "model": "qwen/qwen3.5-4b",
+    "note": "the local model did not answer",
+    "text": "",
+    "written_at": "2026-11-21T00:00:00+00:00"
+  },
   "id": 1,
   "line_ids": [
     1,

@@ -70,6 +70,12 @@ class LocalModel:
             raise LLMUnavailable(f"{len(vectors)} vectors for {len(texts)} texts")
         return vectors
 
+    def reachable(self) -> bool:
+        try:
+            return self._client.get("models", timeout=5).is_success
+        except httpx.HTTPError:
+            return False
+
     def quantization(self) -> str:
         """As LM Studio reports it, for the inference log; "unknown" from any other server."""
         try:

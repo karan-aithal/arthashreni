@@ -176,6 +176,18 @@ describe("page content matches the API", () => {
       expect(rows[i].querySelector(`[data-value="${h.value_inr.value}"]`)).not.toBeNull();
     });
   });
+  it("shows the model's explanation as checked but not trusted, and warns when the review has moved on", () => {
+    const x = { text: "The budget is Rs 10,000.00 [E:rec].", note: "", model: "m", written_at: "2027-01-01T04:00:00+00:00", current: true };
+    const now = render(<ReportView review={{ ...V, explanation: x }} />).container.textContent;
+    expect(now).toContain("Rs 10,000.00 [rec]");
+    expect(now).toContain("the meaning was not");
+    expect(now).not.toContain("has changed since");
+    const old = render(<ReportView review={{ ...V, explanation: { ...x, current: false } }} />).container.textContent;
+    expect(old).toContain("The review has changed since this was written");
+    const none = render(<ReportView review={{ ...V, explanation: { ...x, text: "", note: "the local model did not answer" } }} />).container.textContent;
+    expect(none).toContain("No explanation this month: the local model did not answer");
+  });
+
   it("the report lists what holds back new money, with the command for each", () => {
     const blockers = [{ what: "emergency fund not entered", fix: "arthashreni context set emergency_fund_inr AMOUNT" }];
     const { container } = render(<ReportView review={{ ...V, blockers }} />);

@@ -162,6 +162,7 @@ def run_monthly(dataset: Dataset, now: datetime | None = None) -> str:
     investor. Idempotent per month. It stores no allocation and approves nothing; `review run --commit` is the
     investor's step. It runs from the month's first BSE trading day (holidays skipped); later days find it
     done."""
+    from arthashreni.assistant import explain_draft
     from arthashreni.notify import notify_review_ready
     from arthashreni.policy.store import load_recommendation
     from arthashreni.reports.monthly import monthly_markdown
@@ -194,6 +195,8 @@ def run_monthly(dataset: Dataset, now: datetime | None = None) -> str:
     if not stored:  # once per month: the slot is claimed only once
         summary["notified"] = notify_review_ready(dataset, period, blocking)
     _finish(dataset, claimed, "OK", summary)
+    if not stored:  # last, so a slow or missing model never holds up the review or its notification
+        explain_draft(dataset, m.recommendation, m.risk.level.drivers)
     return "OK"
 
 
