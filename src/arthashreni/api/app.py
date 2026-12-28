@@ -14,6 +14,7 @@ from arthashreni.api.plan import router as plan_router
 from arthashreni.api.portfolio import router as portfolio_router
 from arthashreni.api.review import router as review_router
 from arthashreni.api.sources import router as sources_router
+from arthashreni.api.spending import router as spending_router
 from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 
@@ -27,6 +28,7 @@ app.include_router(ledger_router)
 app.include_router(imports_router)
 app.include_router(review_router)
 app.include_router(plan_router)
+app.include_router(spending_router)
 
 
 class Health(BaseModel):

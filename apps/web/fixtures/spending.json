@@ -1,0 +1,181 @@
+{
+  "accounts": [
+    "Demo Bank"
+  ],
+  "average_months": 1,
+  "average_spent": {
+    "as_of": "2026-11-28T00:00:00+00:00",
+    "notes": [],
+    "sources": [
+      "statement_month:2"
+    ],
+    "status": "ok",
+    "value": "16100.00"
+  },
+  "categories": [
+    "rent",
+    "investment",
+    "food"
+  ],
+  "choices": [
+    "investment",
+    "emi",
+    "card_payment",
+    "insurance",
+    "rent",
+    "utilities",
+    "groceries",
+    "food",
+    "transport",
+    "health",
+    "education",
+    "entertainment",
+    "shopping",
+    "cash",
+    "bank_charges",
+    "own_transfer",
+    "other",
+    "uncategorised"
+  ],
+  "dataset": "DEMO",
+  "months": [
+    {
+      "accounts": [
+        "Demo Bank"
+      ],
+      "categories": {
+        "food": {
+          "as_of": "2026-11-28T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:2"
+          ],
+          "status": "ok",
+          "value": "1100.00"
+        },
+        "investment": {
+          "as_of": "2026-11-28T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:2"
+          ],
+          "status": "ok",
+          "value": "3000.50"
+        },
+        "rent": {
+          "as_of": "2026-11-28T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:2"
+          ],
+          "status": "ok",
+          "value": "15000.00"
+        }
+      },
+      "money_in": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "ok",
+        "value": "50000.00"
+      },
+      "month": "2026-11-01",
+      "not_spent": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "ok",
+        "value": "3000.50"
+      },
+      "spent": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "ok",
+        "value": "16100.00"
+      },
+      "without": []
+    },
+    {
+      "accounts": [
+        "Demo Bank"
+      ],
+      "categories": {
+        "food": {
+          "as_of": "2026-10-28T00:00:00+00:00",
+          "notes": [
+            "the statement may not cover the whole month"
+          ],
+          "sources": [
+            "statement_month:1"
+          ],
+          "status": "estimated",
+          "value": "1000.00"
+        },
+        "investment": {
+          "as_of": "2026-10-28T00:00:00+00:00",
+          "notes": [
+            "the statement may not cover the whole month"
+          ],
+          "sources": [
+            "statement_month:1"
+          ],
+          "status": "estimated",
+          "value": "3000.50"
+        },
+        "rent": {
+          "as_of": "2026-10-28T00:00:00+00:00",
+          "notes": [
+            "the statement may not cover the whole month"
+          ],
+          "sources": [
+            "statement_month:1"
+          ],
+          "status": "estimated",
+          "value": "15000.00"
+        }
+      },
+      "money_in": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "the statement may not cover the whole month"
+        ],
+        "sources": [
+          "statement_month:1"
+        ],
+        "status": "estimated",
+        "value": "50000.00"
+      },
+      "month": "2026-10-01",
+      "not_spent": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "the statement may not cover the whole month"
+        ],
+        "sources": [
+          "statement_month:1"
+        ],
+        "status": "estimated",
+        "value": "3000.50"
+      },
+      "spent": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "the statement may not cover the whole month"
+        ],
+        "sources": [
+          "statement_month:1"
+        ],
+        "status": "estimated",
+        "value": "16000.00"
+      },
+      "without": []
+    }
+  ]
+}

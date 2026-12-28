@@ -9,6 +9,7 @@ const NAV = [
   ["/", "Overview"],
   ["/portfolio", "Portfolio"],
   ["/transactions", "Transactions & Imports"],
+  ["/spending", "Spending"],
   ["/data-quality", "Data Quality & Sources"],
   ["/risk", "Risk Monitor"],
   ["/report", "Monthly Report"],

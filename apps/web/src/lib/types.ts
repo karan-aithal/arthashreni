@@ -109,6 +109,18 @@ export interface ImportDetail {
   dataset: string; id: number; file_name: string; source_kind: string; status: string; new: number;
   can_commit: boolean; blocking: string[]; warnings: string[]; rows: ImportRow[];
 }
+export interface SpendMonth {
+  month: string; accounts: string[]; without: string[]; money_in: M; spent: M; not_spent: M; categories: Record<string, M>;
+}
+export interface Spending {
+  dataset: string; accounts: string[]; choices: string[]; categories: string[]; months: SpendMonth[];
+  average_spent: M; average_months: number;
+}
+export interface SpendPreview {
+  rows: number; notes: string[];
+  months: { month: string; first_day: string; last_day: string; rows: number; skipped: string | null; money_in: M; spent: M; not_spent: M; uncategorised: M }[];
+  payees: { payee: string; category: string; payments: number; total: M }[];
+}
 export interface Imports { dataset: string; items: ImportBatch[] }
 
 export interface Source {
