@@ -21,7 +21,7 @@ from arthashreni.ledger.reconciliation import open_differences
 from arthashreni.policy import store as pstore
 from arthashreni.policy.context import Certainty
 from arthashreni.policy.cost import load_costs
-from arthashreni.policy.decision import DecisionInput, Holding, PastMove, Reserve, decide
+from arthashreni.policy.decision import BAD_DATA, DecisionInput, Holding, PastMove, Reserve, decide
 from arthashreni.policy.envelope import sip_lines
 from arthashreni.policy.recommendation import Recommendation
 from arthashreni.portfolio import STATS_DAYS, PortfolioReport, _benchmark_asset, build_report
@@ -305,3 +305,37 @@ def monthly_review(
         )
     )  # fmt: skip
     return MonthlyReview(rec, risk, report, None if ips is None else ips[0])
+
+
+@dataclass(frozen=True)
+class Blocker:
+    what: str  # no figures: it also goes into the desktop notification
+    fix: str
+
+
+NEEDED_CONTEXT = {"emergency_fund_inr": "emergency fund", "essential_expenses_inr": "essential expenses"}
+
+
+def blockers(db: Session, m: MonthlyReview) -> tuple[Blocker, ...]:
+    """Everything that keeps new money from being allocated this month, all at once. The decision engine names
+    only the first gate that fails, so fixing one would only reveal the next."""
+    out = []
+    if m.ips_row_id is None:
+        out.append(
+            Blocker(
+                "no approved Investment Policy Statement",
+                "arthashreni ips template, edit the file, then ips draft and ips approve",
+            )
+        )
+    ctx = pstore.load_context(db)
+    for name, label in NEEDED_CONTEXT.items():
+        entry = ctx.get(name)
+        if entry is None or entry.value is None or entry.certainty is Certainty.UNKNOWN:
+            out.append(Blocker(f"{label} not entered", f"arthashreni context set {name} AMOUNT"))
+    if differences := len(open_differences(db)):
+        out.append(
+            Blocker(f"{differences} ledger difference(s) from a statement", "arthashreni reconcile open")
+        )
+    if bad := len({h.position.asset.id for h in m.report.holdings if h.price.status in BAD_DATA}):
+        out.append(Blocker(f"{bad} holding(s) without a current price", "arthashreni market sources"))
+    return tuple(out)

@@ -19,7 +19,7 @@ from arthashreni.db.session import session_scope
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp
 from arthashreni.policy import store as pstore
 from arthashreni.policy.recommendation import Recommendation
-from arthashreni.review import monthly_review, run_risk
+from arthashreni.review import Blocker, blockers, monthly_review, run_risk
 
 router = APIRouter(tags=["risk and review"])
 
@@ -86,7 +86,9 @@ def decision_history(db: Session, recommendation_id: int | None = None) -> list[
     return out
 
 
-def _view(db: Session, rec: Recommendation, rec_id: int | None) -> dict[str, Any]:
+def _view(
+    db: Session, rec: Recommendation, rec_id: int | None, blocking: tuple[Blocker, ...] = ()
+) -> dict[str, Any]:
     line_ids: list[int] = []
     decisions: list[dict[str, Any]] = []
     if rec_id is not None:
@@ -104,6 +106,7 @@ def _view(db: Session, rec: Recommendation, rec_id: int | None) -> dict[str, Any
         "id": rec_id,
         "line_ids": line_ids,
         "decisions": jsonable(decisions),
+        "blockers": jsonable(blocking),
         "recommendation": rec.model_dump(mode="json"),
     }
 
@@ -123,7 +126,7 @@ def review(_: RequireSession, period: date | None = None, as_of: date | None = N
             fresh = monthly_review(db, dataset, month, today)
         except pstore.PolicyError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return _view(db, fresh.recommendation, None)
+        return _view(db, fresh.recommendation, None, blockers(db, fresh))
 
 
 @router.post("/review/store", status_code=201)

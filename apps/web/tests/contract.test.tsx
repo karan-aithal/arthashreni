@@ -176,6 +176,12 @@ describe("page content matches the API", () => {
       expect(rows[i].querySelector(`[data-value="${h.value_inr.value}"]`)).not.toBeNull();
     });
   });
+  it("the report lists what holds back new money, with the command for each", () => {
+    const blockers = [{ what: "emergency fund not entered", fix: "arthashreni context set emergency_fund_inr AMOUNT" }];
+    const { container } = render(<ReportView review={{ ...V, blockers }} />);
+    expect(container.querySelector('[role="note"] li')?.textContent).toBe(`${blockers[0].what}: ${blockers[0].fix}`);
+    expect(render(<ReportView review={{ ...V, blockers: [] }} />).container.textContent).not.toContain("hold back new money");
+  });
   it("transactions list every returned row and import batch", () => {
     const { container } = render(<TransactionsView t={T} imports={I} />);
     const tables = container.querySelectorAll("table");

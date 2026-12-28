@@ -1,4 +1,10 @@
 {
+  "blockers": [
+    {
+      "fix": "arthashreni market sources",
+      "what": "1 holding(s) without a current price"
+    }
+  ],
   "dataset": "DEMO",
   "decisions": [],
   "id": null,

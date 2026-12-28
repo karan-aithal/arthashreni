@@ -165,7 +165,7 @@ def run_monthly(dataset: Dataset, now: datetime | None = None) -> str:
     from arthashreni.notify import notify_review_ready
     from arthashreni.policy.store import load_recommendation
     from arthashreni.reports.monthly import monthly_markdown
-    from arthashreni.review import monthly_review
+    from arthashreni.review import blockers, monthly_review
 
     now = (now or datetime.now(UTC)).astimezone(IST)
     period = now.date().replace(day=1)
@@ -178,6 +178,7 @@ def run_monthly(dataset: Dataset, now: datetime | None = None) -> str:
     try:
         with session_scope(dataset) as db:
             m = monthly_review(db, dataset, period, now.date(), persist_risk=True)
+            blocking = [b.what for b in blockers(db, m)]
         out = get_settings().data_dir / "reports" / f"review-draft-{period:%Y-%m}.md"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(monthly_markdown(m.recommendation, m.risk.level, m.risk.alerts))
@@ -186,12 +187,12 @@ def run_monthly(dataset: Dataset, now: datetime | None = None) -> str:
         log.exception("monthly review job failed")
         notify_problems(dataset, 0, ["monthly review"])
         return "FAILED"
-    summary = {"report": str(out), "waiting_for_approval": True}
+    summary: dict[str, Any] = {"report": str(out), "waiting_for_approval": True, "blocking": blocking}
     summary["overall_action"] = m.recommendation.overall_action.value
     with session_scope(dataset) as db:
         stored = load_recommendation(db, period) is not None
     if not stored:  # once per month: the slot is claimed only once
-        summary["notified"] = notify_review_ready(dataset, period)
+        summary["notified"] = notify_review_ready(dataset, period, blocking)
     _finish(dataset, claimed, "OK", summary)
     return "OK"
 

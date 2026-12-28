@@ -68,14 +68,15 @@ def notify_alerts(dataset: str, alerts: Sequence[Alert]) -> dict[str, object]:
     return {"channel": channel, "sent": sent, "not_delivered": [r for r in results if r != "sent"]}
 
 
-def notify_review_ready(dataset: str, period: date) -> str:
+def notify_review_ready(dataset: str, period: date, blocking: Sequence[str] = ()) -> str:
     """A draft is waiting for the investor: a request for a decision, not a "job finished" message (G3).
     No figure goes into the notification."""
     if get_settings().notify == "off":
         return "off"
     return _send(
         f"ArthaShreni {dataset.upper()}: {period:%B %Y} review ready",
-        "Open the Monthly Report page. Nothing happens until you decide.",
+        (f"To fix first: {'; '.join(blocking)}. " if blocking else "")
+        + "Open the Monthly Report page. Nothing happens until you decide.",
         urgent=False,
     )
 

@@ -59,7 +59,13 @@ export function ReportView({ review, evidence, onChange = () => {} }: { review: 
         <dt>Data confidence</dt><dd>{r.confidence}</dd>
         <dt>Human approval required</dt><dd>{r.human_approval_required ? "Yes" : "No"}</dd>
       </dl>
-      {r.missing.length > 0 && <div className="banner" role="note"><strong>Missing for a personalised plan:</strong><ul>{r.missing.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      {review.blockers.length > 0 && (
+        <div className="banner bad" role="note">
+          <strong>These hold back new money this month. Run each command in a terminal:</strong>
+          <ul>{review.blockers.map((b) => <li key={b.what}>{b.what}: <code>{b.fix}</code></li>)}</ul>
+        </div>
+      )}
+      {review.blockers.length === 0 && r.missing.length > 0 && <div className="banner" role="note"><strong>Missing for a personalised plan:</strong><ul>{r.missing.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       <h2>Budget envelope</h2>
       <dl className="kv">
         <dt>Opening budget</dt><dd><Stated value={e.opening_budget_inr} asOf={r.review_date} /></dd>
