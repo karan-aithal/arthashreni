@@ -205,9 +205,49 @@ def context_set(
     typer.echo("recorded")
 
 
+_LABEL_KEYS = {"s": "salary", "e": "essential", "m": "emi", "i": "investment", "o": "ignore"}
+
+
+def _ask_payees(asked: list[bank.Question], url: str) -> dict[str, str]:
+    """One answer per payee, the local model's or the repetition guess as the default."""
+    from arthashreni.ai.client import LocalModel
+    from arthashreni.ai.label import suggest
+    from arthashreni.assistant import log_call
+
+    s = get_settings()
+    try:
+        model = LocalModel(url, s.llm_model)
+    except ValueError as exc:
+        _fail(str(exc))
+    with session_scope() as db:
+        labels = suggest(
+            model,
+            [(q.money_in, q.example) for q in asked],
+            lambda call: log_call(db, call, model.quantization(), "statement_labels"),
+        )
+    if not labels:
+        typer.echo("The local model gave no suggestion (is a chat model loaded?); answer by hand.")
+    typer.echo("s=salary  e=essential  m=EMI  i=investment  o=other, never ask again  Enter on '-' = skip")
+    answers: dict[str, str] = {}
+    for i, q in enumerate(asked):
+        allowed = ("s", "o") if q.money_in else ("e", "m", "i", "o")
+        suggestion = q.guess or labels.get(i)
+        suggestion = "ignore" if suggestion == "other" else suggestion
+        default = next((k for k in allowed if _LABEL_KEYS[k] == suggestion), "-")
+        line = f"{'in ' if q.money_in else 'out'} {q.total:>12}  {q.payee}"
+        key = typer.prompt(line, default=default).strip().lower()
+        if key in allowed:
+            answers[q.payee] = _LABEL_KEYS[key]
+    return answers
+
+
 @context_app.command("import-statement")
-def context_import_statement(pdf: Path) -> None:
-    """Read a bank statement PDF on this machine and propose monthly figures (ADR-0034). Nothing is recorded
+def context_import_statement(
+    pdf: Annotated[Path, typer.Argument(metavar="STATEMENT", help="PDF, CSV or XLSX")],
+    ask: Annotated[int, typer.Option(help="Ask about this many unplaced payees; 0 asks nothing.")] = 15,
+    url: Annotated[str | None, typer.Option(help="Local model server; default ARTHA_LLM_URL.")] = None,
+) -> None:
+    """Read a bank statement on this machine and propose monthly figures (ADR-0034). Nothing is recorded
     without your yes, and no statement row is stored."""
     try:
         try:
@@ -217,7 +257,13 @@ def context_import_statement(pdf: Path) -> None:
                 raise
             lines = bank.read_lines(pdf, typer.prompt("PDF password", hide_input=True))
         statement = bank.parse(lines)
-        figures = bank.summarise(statement, bank.load_rules(PROJECT_ROOT / "config" / "bank_rules.toml"))
+        words = bank.load_rules(PROJECT_ROOT / "config" / "bank_rules.toml")
+        answered = PROJECT_ROOT / "config" / "bank_payees.toml"
+        payees = bank.load_payees(answered)
+        if ask > 0 and (asked := bank.questions(statement, bank.with_payees(words, payees))[:ask]):
+            payees |= _ask_payees(asked, url or get_settings().llm_url)
+            bank.save_payees(answered, payees)
+        figures = bank.summarise(statement, bank.with_payees(words, payees))
     except bank.StatementError as e:
         _fail(str(e))
     for note in statement.notes:
@@ -225,6 +271,13 @@ def context_import_statement(pdf: Path) -> None:
     typer.echo(f"{len(statement.rows)} rows, {figures.first} to {figures.last}; every balance adds up.")
     for month, totals in sorted(figures.by_month.items()):
         typer.echo(f"{month}: " + ", ".join(f"{k} {v}" for k, v in sorted(totals.items())))
+    if figures.detected:
+        typer.echo(
+            'Guessed from what repeats (wrong one? add its name to "ignore" in config/bank_rules.toml):'
+        )
+        for f in figures.detected:
+            note = "  (amounts vary a lot: check it)" if f.varies else ""
+            typer.echo(f"  {f.category:<9} {f.typical}  {f.months} months  {f.payee}{note}")
     if figures.unmatched:
         typer.echo("Largest payments no rule placed (add words to config/bank_rules.toml):")
         for description, amount in figures.unmatched[:10]:
