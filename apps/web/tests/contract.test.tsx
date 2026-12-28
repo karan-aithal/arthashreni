@@ -4,9 +4,10 @@ import { render } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import type { Decisions, EvidenceSet, Health, Imports, Jobs, M, Plan, Portfolio, Quarantine, Research, Review, Risk, Transactions } from "@/lib/types";
+import type { Decisions, EvidenceSet, Health, ImportDetail, Imports, Jobs, M, Plan, Portfolio, Quarantine, Research, Review, Risk, Transactions } from "@/lib/types";
 import { OverviewView } from "@/views/Overview";
 import { PortfolioView } from "@/views/Portfolio";
+import { ImportReviewView } from "@/views/ImportReview";
 import { TransactionsView } from "@/views/Transactions";
 import { DataQualityView } from "@/views/DataQuality";
 import { RiskView } from "@/views/Risk";
@@ -25,6 +26,7 @@ import risk from "@fixtures/risk.json";
 import review from "@fixtures/review.json";
 import transactions from "@fixtures/transactions.json";
 import imports from "@fixtures/imports.json";
+import importDetail from "@fixtures/import-detail.json";
 import health from "@fixtures/sources-health.json";
 import quarantine from "@fixtures/quarantine.json";
 
@@ -33,6 +35,7 @@ const R = risk as unknown as Risk;
 const V = review as unknown as Review;
 const T = transactions as unknown as Transactions;
 const I = imports as unknown as Imports;
+const ID = importDetail as unknown as ImportDetail;
 const H = health as unknown as Health;
 const Q = quarantine as unknown as Quarantine;
 const S = stored as unknown as Review;
@@ -53,7 +56,7 @@ function measuredIn(o: unknown, out: M[] = []): M[] {
   return out;
 }
 
-const everything = () => measuredIn([P, R, T, S, E, D, PL, RS]);
+const everything = () => measuredIn([P, R, T, S, E, D, PL, RS, ID]);
 const cited = S.recommendation.lines.flatMap((l) => l.evidence_ids);
 
 // The Measured values each page promises to show (everything else in the response is deliberately not on the page).
@@ -70,6 +73,7 @@ const required: Record<string, M[]> = {
     ...Object.values(P.look_through.exposure),
   ],
   "Transactions and Imports": T.items.flatMap((x) => [x.quantity, x.price, x.fees, x.net_cash_inr]),
+  "Import Review": measuredIn(ID),
   "Risk Monitor": [...R.signals.map((s) => s.value), ...R.scenarios.flatMap((s) => [s.total_inr, s.total_pct])],
   "Data Quality and Sources": [],
   "Monthly Report": [],
@@ -86,6 +90,7 @@ const pages: [string, () => ReactElement][] = [
   ["Overview", () => <OverviewView portfolio={P} risk={R} review={V} health={H} />],
   ["Portfolio", () => <PortfolioView p={P} />],
   ["Transactions and Imports", () => <TransactionsView t={T} imports={I} />],
+  ["Import Review", () => <ImportReviewView d={ID} />],
   ["Data Quality and Sources", () => <DataQualityView health={H} quarantine={Q} jobs={J} />],
   ["Risk Monitor", () => <RiskView r={R} />],
   ["Monthly Report", () => <ReportView review={V} />],
