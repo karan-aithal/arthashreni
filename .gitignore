@@ -48,3 +48,4 @@ node_modules/
 
 # payee names for statement import: personal, stays local
 config/bank_rules.toml
+config/bank_payees.toml

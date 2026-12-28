@@ -1,9 +1,11 @@
-"""Bank statement PDF to the monthly figures of the personal context (ADR-0034).
+"""Bank statement (PDF, CSV or XLSX) to the monthly figures of the personal context (ADR-0034).
 
 Code reads the rows. Each running balance must follow from the one before, which both proves the amounts and
 tells debit from credit; a statement that does not add up is rejected. No model is involved, and no row is
 stored: only the figures the investor confirms."""
 
+import csv
+import json
 import re
 import tomllib
 from collections.abc import Iterator
@@ -11,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 
 ZERO = Decimal(0)
 _AMOUNT = r"-?\d[\d,]*\.\d{2}"
@@ -26,6 +29,7 @@ _CLOSING = re.compile(rf"(?:closing balance|carried forward)\D*?({_AMOUNT})", re
 
 # whole words, matched without case; the investor adds their own in config/bank_rules.toml
 DEFAULT_RULES: dict[str, tuple[str, ...]] = {
+    "ignore": (),  # payments to leave out, to undo a wrong guess of the analyzer
     "salary": ("salary", "sal cr", "payroll"),
     "emi": ("emi", "loan"),
     "investment": ("sip", "zerodha", "mutual fund", "indmoney", "ppf", "nps"),
@@ -69,6 +73,16 @@ class Figures:
     by_month: dict[str, dict[str, Decimal]]
     proposed: dict[str, Decimal]
     unmatched: list[tuple[str, Decimal]]  # debits no rule placed, largest first
+    detected: tuple["Recurring", ...] = ()  # categories the analyzer guessed from repetition
+
+
+@dataclass(frozen=True)
+class Recurring:
+    category: str
+    payee: str
+    months: int
+    typical: Decimal  # median monthly total
+    varies: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,8 +93,87 @@ class _Raw:
     balance: Decimal
 
 
+# header words of a bank's CSV or XLSX export, as substrings of the lower-cased cell
+_COLUMNS = {
+    "date": ("date",),
+    "text": ("narration", "description", "particulars", "remarks", "details"),
+    "balance": ("balance",),
+    "amount": ("withdrawal", "deposit", "debit", "credit", "amount"),
+}
+
+
+def _cell_amount(cell: object) -> str | None:
+    """A cell as a two-decimal amount, None when empty. "Dr" after it makes it negative."""
+    text = re.sub(r"[,\s\u20b9]|INR|Rs\.?", "", str("" if cell is None else cell), flags=re.IGNORECASE)
+    if text in ("", "-"):
+        return None
+    m = re.fullmatch(r"(-?\d+(?:\.\d+)?)(Cr|Dr)?\.?", text, re.IGNORECASE)
+    if not m:
+        raise StatementError(f"unreadable amount {str(cell)!r}")
+    value = Decimal(m[1]).quantize(Decimal("0.01"))
+    return f"{-value if (m[2] or '').lower() == 'dr' else value}"
+
+
+def _cell_date(cell: object) -> str | None:
+    if isinstance(cell, date):
+        return f"{cell:%d/%m/%Y}"
+    text = str("" if cell is None else cell).strip()
+    if iso := re.match(r"(\d{4})-(\d{2})-(\d{2})", text):
+        return f"{iso[3]}/{iso[2]}/{iso[1]}"
+    m = re.match(_DATE, text)
+    return m[0] if m else None
+
+
+def _table_lines(rows: list[list[object]]) -> list[str]:
+    """Rows of an export, written as the text lines the PDF reader gives, so one parser checks both."""
+    for start, header in enumerate(rows):  # noqa: B007 - used after the break
+        names = [str(c or "").strip().lower() for c in header]
+        found = {
+            key: [i for i, n in enumerate(names) if any(w in n for w in words)]
+            for key, words in _COLUMNS.items()
+        }
+        if all(found.values()):
+            break
+    else:
+        raise StatementError("no header row with date, description, amount and balance columns")
+    day_at, text_at, balance_at = found["date"][0], found["text"][0], found["balance"][-1]
+    amounts_at = [i for i in found["amount"] if i not in (day_at, text_at, balance_at)]
+    lines = []
+    for row in rows[start + 1 :]:
+        cells = [*row, *[None] * (len(names) - len(row))]
+        balance = _cell_amount(cells[balance_at])
+        amounts = [a for i in amounts_at if (a := _cell_amount(cells[i])) is not None]
+        day = _cell_date(cells[day_at])
+        if day is None:
+            # an empty date cell is a total or footer; a date we cannot read on a row with money is a
+            # transaction we would silently lose, so the whole import is refused instead
+            if str(cells[day_at] or "").strip() and (balance is not None or amounts):
+                raise StatementError(f"unreadable date {str(cells[day_at])!r}")
+            continue
+        text = " ".join(str(cells[text_at] or "-").split())
+        if balance is None:
+            lines.append(f"{day} {text}")  # an opening balance line, or one the balance check will catch
+        else:
+            lines.append(" ".join([day, text, *amounts, balance]))
+    return lines
+
+
 def read_lines(path: Path, password: str | None = None) -> list[str]:
-    """Text lines of a PDF. The password is used for this call only."""
+    """Text lines of a statement. The password is used for this call only."""
+    suffix = path.suffix.lower()
+    if suffix == ".csv":
+        with path.open(newline="", encoding="utf-8-sig", errors="replace") as f:
+            return _table_lines([list(row) for row in csv.reader(f)])
+    if suffix == ".xlsx":
+        import openpyxl
+
+        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        try:
+            return _table_lines([list(row) for row in book.worksheets[0].iter_rows(values_only=True)])
+        finally:
+            book.close()
+    if suffix != ".pdf":
+        raise StatementError(f"{suffix or 'this file'} is not supported: give a PDF, CSV or XLSX")
     import pypdfium2
 
     try:
@@ -194,8 +287,120 @@ def load_rules(path: Path) -> dict[str, tuple[str, ...]]:
     return rules
 
 
+def load_payees(path: Path) -> dict[str, str]:
+    """Payee to category, as the investor confirmed them."""
+    return dict(tomllib.loads(path.read_text()).get("payees", {})) if path.is_file() else {}
+
+
+def save_payees(path: Path, payees: dict[str, str]) -> None:
+    lines = [f"{json.dumps(name)} = {json.dumps(category)}" for name, category in sorted(payees.items())]
+    path.write_text("# Written by import-statement from your answers. Personal: stays local.\n[payees]\n"
+                    + "".join(f"{line}\n" for line in lines))  # fmt: skip
+
+
+def with_payees(rules: dict[str, tuple[str, ...]], payees: dict[str, str]) -> dict[str, tuple[str, ...]]:
+    return {
+        category: (*words, *(n for n, c in payees.items() if c == category))
+        for category, words in rules.items()
+    }
+
+
+@dataclass(frozen=True)
+class Question:
+    payee: str
+    money_in: bool
+    total: Decimal
+    example: str  # one narration
+    guess: str | None  # from repetition
+
+
+def questions(statement: Statement, rules: dict[str, tuple[str, ...]]) -> list[Question]:
+    """Payees no rule or confirmed answer places, largest total first."""
+    guessed = {(f.category == "salary", f.payee): f.category for f in analyse(statement, rules)}
+    groups: dict[tuple[bool, str], list[Row]] = {}
+    for row in statement.rows:
+        if _category(row, rules) is None:
+            groups.setdefault((row.amount > 0, payee(row.description)), []).append(row)
+    asked = []
+    for (money_in, name), rows in groups.items():
+        if name:  # an empty name, saved as a word, would match every row
+            total = sum((abs(r.amount) for r in rows), ZERO)
+            guess = guessed.get((money_in, name))
+            asked.append(Question(name, money_in, total, rows[0].description, guess))
+    return sorted(asked, key=lambda q: -q.total)
+
+
+def payee(description: str) -> str:
+    """The other party of a narration such as UPI-NAME-..., NEFT CR-IFSC-NAME-... or ACH D- NAME-...
+    Spaces go, because a line wrap can put one inside a name."""
+    parts = [p.replace(" ", "").upper() for p in description.split("-")]
+    for part in parts[1:]:
+        if re.search("[A-Z]", part) and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", part):
+            return part
+    return re.sub(r"\d", "", parts[0])
+
+
+_EMPLOYER = re.compile(r"^\s*(?:NEFT|RTGS)\b", re.IGNORECASE)
+_MANDATE = re.compile(r"^\s*(?:ACH|NACH|ECS)\b|\b(?:EMI|LOAN)\b", re.IGNORECASE)
+
+
+def _steady(totals: list[Decimal], spread: str) -> bool:
+    middle = median(totals)
+    return all(abs(t - middle) <= middle * Decimal(spread) for t in totals)
+
+
+def analyse(statement: Statement, rules: dict[str, tuple[str, ...]]) -> tuple[Recurring, ...]:
+    """Guess salary, EMI and essential payees from what repeats, among rows no word rule placed. A payee
+    counts only when seen in at least three months and half of all months.
+    ponytail: fixed thresholds; rent paid to family looks like any steady transfer, and many small grocery
+    payments are not seen at all. The investor corrects with words in config/bank_rules.toml."""
+    months = len({f"{r.day:%Y-%m}" for r in statement.rows})
+    needed = max(3, (months + 1) // 2)
+    groups: dict[tuple[bool, str], list[Row]] = {}
+    for row in statement.rows:
+        if _category(row, rules) is None:
+            groups.setdefault((row.amount > 0, payee(row.description)), []).append(row)
+    # money going both ways is the investor's own account or a friend, never pay or a bill
+    two_way = {payee(r.description) for r in statement.rows if r.amount > 0}
+    two_way &= {payee(r.description) for r in statement.rows if r.amount < 0}
+    found: list[Recurring] = []
+    for (money_in, name), rows in groups.items():
+        if name in two_way:
+            continue
+        by_month: dict[str, Decimal] = {}
+        for row in rows:
+            key = f"{row.day:%Y-%m}"
+            by_month[key] = by_month.get(key, ZERO) + abs(row.amount)
+        totals = list(by_month.values())
+        seen = len(by_month)
+        if seen < needed:
+            continue
+        steady = _steady(totals, "0.2")
+        if money_in:  # pay with a bonus or claims swings, so a company transfer counts even then
+            category = "salary" if steady or any(_EMPLOYER.search(r.description) for r in rows) else None
+        elif len(rows) > 2 * seen:  # paid too often to be a bill
+            category = None
+        elif (
+            len(rows) == seen
+            and _steady(totals, "0.01")
+            and any(_MANDATE.search(r.description) for r in rows)
+        ):
+            category = "emi"
+        else:
+            category = "essential" if _steady(totals, "0.25") else None
+        if category:
+            found.append(Recurring(category, name, seen, median(totals), money_in and not steady))
+    pay = [f for f in found if f.category == "salary"]
+    main = max(pay, key=lambda f: f.typical, default=None)  # one employer: other steady credits are not pay
+    return tuple(sorted((f for f in found if f.category != "salary" or f is main), key=lambda f: -f.typical))
+
+
 def _category(row: Row, rules: dict[str, tuple[str, ...]]) -> str | None:
-    wanted = ("salary",) if row.amount > 0 else ("emi", "investment", "essential")
+    wanted = ("ignore", "salary") if row.amount > 0 else ("ignore", "emi", "investment", "essential")
+    who = payee(row.description)
+    for name in wanted:  # a whole payee name, as printed by the preview, wins over a word
+        if any(w.replace(" ", "").upper() == who for w in rules[name]):
+            return name
     for name in wanted:
         if any(re.search(rf"\b{re.escape(w)}\b", row.description, re.IGNORECASE) for w in rules[name]):
             return name
@@ -209,9 +414,11 @@ def summarise(statement: Statement, rules: dict[str, tuple[str, ...]]) -> Figure
         raise StatementError("no rows to summarise")
     by_month: dict[str, dict[str, Decimal]] = {}
     unmatched: list[tuple[str, Decimal]] = []
+    detected = analyse(statement, rules)
+    guessed = {(f.category == "salary", f.payee): f.category for f in detected}
     for row in statement.rows:
         month = by_month.setdefault(f"{row.day:%Y-%m}", {})
-        name = _category(row, rules)
+        name = _category(row, rules) or guessed.get((row.amount > 0, payee(row.description)))
         if name is None:
             if row.amount < 0:
                 unmatched.append((row.description, -row.amount))
@@ -235,4 +442,5 @@ def summarise(statement: Statement, rules: dict[str, tuple[str, ...]]) -> Figure
         by_month,
         {k: v for k, v in figures.items() if v > 0},
         sorted(unmatched, key=lambda u: -u[1]),
+        detected,
     )

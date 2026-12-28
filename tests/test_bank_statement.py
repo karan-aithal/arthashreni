@@ -2,12 +2,15 @@
 
 Every statement here is invented."""
 
+import csv
 from decimal import Decimal
 from pathlib import Path
 
+import openpyxl
 import pytest
 from typer.testing import CliRunner
 
+from arthashreni.ai import label
 from arthashreni.ingestion import bank
 
 D = Decimal
@@ -102,14 +105,22 @@ def test_the_text_of_a_pdf_is_read_line_by_line(tmp_path: Path) -> None:
     assert bank.parse(bank.read_lines(_pdf(tmp_path / "s.pdf", LINES))).rows == bank.parse(LINES).rows
 
 
-def test_nothing_is_recorded_without_a_yes(tmp_path: Path, ledger_db: str) -> None:
+def test_nothing_is_recorded_without_a_yes(
+    tmp_path: Path, ledger_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from arthashreni import cli_policy
     from arthashreni.cli import app
     from arthashreni.db.session import session_scope
     from arthashreni.policy import store as pstore
 
+    monkeypatch.setattr(cli_policy, "PROJECT_ROOT", tmp_path)  # never the investor's own config
+    monkeypatch.setattr(label, "suggest", lambda model, entries, log: {0: "essential"})
+    (tmp_path / "config").mkdir()
     pdf = str(_pdf(tmp_path / "s.pdf", LINES))
     runner = CliRunner()
-    said_no = runner.invoke(app, ["context", "import-statement", pdf], input="n\n")
+    said_no = runner.invoke(
+        app, ["context", "import-statement", pdf], input="\nn\n"
+    )  # Enter takes the model's label
     assert said_no.exit_code == 0 and "Nothing recorded" in said_no.output
     with session_scope("demo") as db:
         assert "take_home_income_inr" not in pstore.load_context(db)
@@ -117,7 +128,7 @@ def test_nothing_is_recorded_without_a_yes(tmp_path: Path, ledger_db: str) -> No
     assert yes.exit_code == 0, yes.output
     with session_scope("demo") as db:
         saved = pstore.load_context(db)["essential_expenses_inr"]
-    assert (saved.value, saved.certainty.value) == ("20000.00", "ASSUMED")
+    assert (saved.value, saved.certainty.value) == ("20250.00", "ASSUMED")  # the confirmed payee is counted
 
 
 def test_amounts_pushed_onto_a_later_line_still_make_one_row() -> None:
@@ -134,3 +145,70 @@ def test_amounts_pushed_onto_a_later_line_still_make_one_row() -> None:
     assert [r.amount for r in statement.rows] == [Decimal("-50.00"), Decimal("-25.00")]
     assert "NARRATION-PART" in statement.rows[0].description
     assert "UPI-TRAILING" in statement.rows[0].description
+
+
+def test_repeating_payments_are_placed_without_any_word() -> None:
+    def rows(month: int) -> list[tuple[str, int]]:
+        return [
+            (f"0{month}: NEFT CR-DEMO0000001-ACME WORKS-X", 80000),
+            ("UPI-LANDLORD PERSON-a@bank", -20000),
+            ("ACH D- DEMOFIN-REF", -7000),
+            ("UPI-CHAI STALL-b@bank", -20),
+            ("UPI-CHAI STALL-b@bank", -30),
+            ("UPI-CHAI STALL-b@bank", -40),
+            (f"UPI-SHOP{month}-c@bank", -900),
+        ]
+
+    lines, balance = ["Opening Balance 0.00"], Decimal(0)
+    for month in (6, 7, 8):
+        for text, amount in rows(month):
+            balance += amount
+            lines.append(f"01/0{month}/2026 {text.split(': ')[-1]} {abs(amount)}.00 {balance:.2f}")
+    statement = bank.parse(lines)
+    rules = bank.load_rules(Path("no-such-file"))
+    figures = bank.summarise(statement, rules)
+    assert {(f.category, f.payee) for f in figures.detected} == {
+        ("salary", "ACMEWORKS"),
+        ("emi", "DEMOFIN"),
+        ("essential", "LANDLORDPERSON"),
+    }
+    assert figures.proposed == {
+        "take_home_income_inr": D("80000.00"),
+        "essential_expenses_inr": D("27000.00"),
+        "loans_emi_inr": D("7000.00"),
+    }
+    ignored = bank.summarise(statement, {**rules, "ignore": ("landlord person",)})
+    assert ignored.proposed["essential_expenses_inr"] == D("7000.00")
+
+
+def test_csv_and_xlsx_exports_go_through_the_same_balance_check(tmp_path: Path) -> None:
+    table: list[list[object]] = [
+        ["Account statement"],
+        ["Txn Date", "Description", "Debit", "Credit", "Balance"],
+        ["2026-06-01", "Opening Balance", "", "", "1,000.00"],
+        ["2026-06-02", "UPI-SHOP-a@bank", "100.00", "", "900.00"],
+        ["2026-06-03", "NEFT CR-X-ACME-Y", "", 500, "1,400.00 Cr"],
+        ["", "Total", "100.00", "500.00", ""],
+    ]
+    path = tmp_path / "s.csv"
+    with path.open("w", newline="") as f:
+        csv.writer(f).writerows(table)
+    book = openpyxl.Workbook()
+    for row in table:
+        book.active.append(row)
+    book.save(tmp_path / "s.xlsx")
+    for name in ("s.csv", "s.xlsx"):
+        statement = bank.parse(bank.read_lines(tmp_path / name))
+        assert [r.amount for r in statement.rows] == [D("-100.00"), D("500.00")]
+
+
+def test_confirmed_payees_are_placed_and_not_asked_again(tmp_path: Path) -> None:
+    statement = bank.parse(["Opening Balance 1,000.00", "01/06/2026 UPI-LAND LORD-a@bank 400.00 600.00"])
+    rules = bank.load_rules(Path("no-such-file"))
+    (question,) = bank.questions(statement, rules)
+    assert (question.payee, question.total) == ("LANDLORD", D("400.00"))
+    path = tmp_path / "payees.toml"
+    bank.save_payees(path, {question.payee: "essential"})
+    known = bank.with_payees(rules, bank.load_payees(path))
+    assert bank.questions(statement, known) == []
+    assert bank.summarise(statement, known).proposed == {"essential_expenses_inr": D("400.00")}
