@@ -115,3 +115,19 @@ def test_a_waiting_review_is_silent_when_notifications_are_off(
     get_settings.cache_clear()
     assert notify.notify_review_ready("demo", date(2026, 11, 1)) == "off"
     assert calls == []
+
+
+def test_problems_and_sip_reminders_carry_names_and_counts_only(
+    calls: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert notify.notify_problems("real", 2, ["amfi_nav", "fbil_ref"]) == "sent"
+    assert calls[0][-2:] == [
+        "ArthaShreni REAL: data needs attention",
+        "Failed: amfi_nav, fbil_ref. 2 new item(s) to review: arthashreni quarantine list",
+    ]
+    assert notify.notify_sip_waiting("real", 1) == "sent"
+    assert calls[1][-2] == "ArthaShreni REAL: 1 SIP instalment(s) to confirm"
+    monkeypatch.setenv("ARTHA_NOTIFY", "off")
+    get_settings.cache_clear()
+    assert notify.notify_problems("real", 1, []) == "off" == notify.notify_sip_waiting("real", 1)
+    assert len(calls) == 2

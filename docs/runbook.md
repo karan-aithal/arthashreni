@@ -157,6 +157,8 @@ All of this is your own setup and your own decisions. Nothing places, changes or
 ```
 arthashreni budget set 10000 --from 2026-01-01        # one budget for all asset classes
 arthashreni sip add AMFI:123456 --account COIN --amount 2000 --day 6 --start 2025-01-01 --platform ZERODHA_COIN
+arthashreni sip due                                    # last and this month: RECORDED, WAITING or UPCOMING
+arthashreni sip confirm 1 --date 2026-11-06 --units 38.910 --nav 51.3972 --stamp-duty 0.10   # the platform's figures (ADR-0035)
 arthashreni reserve add "Cash reserve" --kind CASH_RESERVE
 arthashreni context set emergency_fund_inr 400000 --certainty KNOWN   # see `context show` for the fields
 arthashreni context import-statement ~/statement.pdf   # proposes income, essentials, EMIs (ADR-0034)

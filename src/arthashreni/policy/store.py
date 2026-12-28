@@ -9,18 +9,24 @@ executes nothing (invariant 2); the only side effect is the investor's own reser
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from arthashreni.ledger.fingerprint import fingerprint
+from arthashreni.ledger.models import NewTxn
+from arthashreni.ledger.reconciliation import reconcile_all
+from arthashreni.ledger.repository import insert_transaction, load_effective, rebuild_lots
+from arthashreni.ledger.types import TxnType, q4
 from arthashreni.policy.context import Certainty, Context, ContextField
 from arthashreni.policy.envelope import BUDGET_KINDS, Kind, Mandate
 from arthashreni.policy.ipo import ipo_verdict
 from arthashreni.policy.ips import IPS
 from arthashreni.policy.recommendation import Recommendation
+from arthashreni.policy.sip import Instalment, instalments, units_problem
 
 IN_KINDS = ("TRANSFER_IN", "DIVIDEND_IN", "SALE_PROCEEDS_IN", "IPO_RELEASE")
 DECISIONS = ("APPROVE", "REJECT", "MODIFY", "DEFER")
@@ -117,6 +123,55 @@ def change_sip(
         db, cur.asset_id, cur.account_id, amount or cur.amount_inr, cur.day_of_month, cur.platform,
         cur.start_date, end_date or cur.end_date, supersedes_id=cur.id, status=status or cur.status,
     )  # fmt: skip
+
+
+def sip_instalments(db: Session, today: date) -> list[Instalment]:
+    """Instalments due last month and this month, matched to the ledger."""
+    this_month = today.replace(day=1)
+    last_month = (this_month - timedelta(days=1)).replace(day=1)
+    return instalments(load_mandates(db), load_effective(db), (last_month, this_month))
+
+
+def confirm_sip(
+    db: Session, mandate_id: int, on: date, units: Decimal, nav: Decimal, today: date,
+    *, amount: Decimal | None = None, stamp_duty: Decimal = Decimal(0),
+) -> int:  # fmt: skip
+    """Record an instalment that the platform has already executed, with the figures the investor read there.
+
+    Places nothing at a broker (invariant 2). A later statement holding the same purchase is recognised by the
+    import preview, so it is not counted twice (ADR-0035)."""
+    if on > today:
+        raise PolicyError(f"{on} is in the future; record a SIP only after the units are allotted")
+    found = [i for i in sip_instalments(db, on) if i.mandate.id == mandate_id and i.covers(on)]
+    if not found:
+        raise PolicyError(f"SIP mandate {mandate_id} has no instalment due in the days up to {on}")
+    inst = found[0]
+    if inst.transaction_id is not None:
+        raise PolicyError(f"the instalment due {inst.due} is already in the ledger ({inst.transaction_id})")
+    m = inst.mandate
+    currency = db.execute(
+        text("SELECT currency FROM ref.assets WHERE id = :a"), {"a": m.asset_id}
+    ).scalar_one()
+    if currency != "INR":
+        raise PolicyError(f"the asset is priced in {currency}: import the broker statement instead")
+    paid = m.amount_inr if amount is None else amount
+    problem = units_problem(units, nav, paid, stamp_duty)
+    if problem:
+        raise PolicyError(problem)
+    txn = NewTxn(
+        asset_id=m.asset_id, account_id=m.account_id, type=TxnType.SIP, trade_date=on, price_date=on,
+        quantity=units, price=nav, stamp_duty=stamp_duty, net_cash_inr=q4(-paid), net_cash_orig=q4(-paid),
+        source_document=f"entered by hand: SIP mandate {m.id}, due {inst.due}",
+        verification_status="MANUAL_CONFIRMED",
+    )  # fmt: skip
+    new_id = insert_transaction(
+        db, txn, fp=fingerprint("SIP_CONFIRM", m.id, inst.due, on, units, nav, paid, stamp_duty)
+    )
+    if new_id is None:
+        raise PolicyError("this exact entry was recorded before and then voided; correct that entry instead")
+    rebuild_lots(db)
+    reconcile_all(db)
+    return new_id
 
 
 # ---- reserves -------------------------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,7 @@ from arthashreni.ledger.repository import (
     load_effective,
     rebuild_lots,
 )
-from arthashreni.ledger.types import ActionType, CorporateAction, LedgerError, TxnRow
+from arthashreni.ledger.types import ActionType, CorporateAction, LedgerError, TxnRow, TxnType
 
 
 class DbResolver:
@@ -148,6 +149,7 @@ def preview_file(
 
     parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of, password)
     _fingerprint_and_flag_duplicates(db, parsed)
+    _flag_confirmed_by_hand(db, parsed)
     blocking = list(parsed.blocking)
     blocking += _blocking_rows(parsed) + _simulate(db, parsed)
 
@@ -214,6 +216,59 @@ def _fingerprint_and_flag_duplicates(db: Session, parsed: ParsedFile) -> None:
             r.status, r.reason = "DUPLICATE", "already in the ledger"
 
 
+# A statement and a hand-confirmed SIP (ADR-0035) never share a fingerprint, so they are compared by content.
+SAME_CASH_INR = Decimal(1)  # a tradebook leaves out stamp duty; a CAS includes it
+NEAR_DAYS = 10
+NEAR_CASH = Decimal("0.01")
+
+
+def _flag_confirmed_by_hand(db: Session, parsed: ParsedFile) -> None:
+    """The same purchase already entered by hand is a DUPLICATE; one that only resembles it is AMBIGUOUS, so
+    the investor decides. Each hand entry accounts for one statement row."""
+    new = [
+        (r, r.candidate)
+        for r in parsed.rows
+        if r.status == "NEW"
+        and isinstance(r.candidate, NewTxn)
+        and r.candidate.type in (TxnType.SIP, TxnType.BUY)
+    ]
+    if not new:
+        return
+    by_hand = db.execute(
+        text(
+            """SELECT id, asset_id, account_id, trade_date, quantity, net_cash_inr FROM transactions_effective
+               WHERE verification_status = 'MANUAL_CONFIRMED' AND effective_type IN ('SIP', 'BUY')
+               ORDER BY id"""
+        )
+    ).all()
+    left = []
+    for h in by_hand:
+        for r, c in new:
+            if (
+                r.status == "NEW"
+                and (c.asset_id, c.account_id, c.trade_date, c.quantity) == (h[1], h[2], h[3], h[4])
+                and abs(c.net_cash_inr - h[5]) <= SAME_CASH_INR
+            ):
+                r.status, r.reason = "DUPLICATE", f"already confirmed by hand (transaction {h[0]})"
+                break
+        else:
+            left.append(h)
+    for h in left:
+        for r, c in new:
+            if (
+                r.status == "NEW"
+                and c.asset_id == h[1]
+                and abs((c.trade_date - h[3]).days) <= NEAR_DAYS
+                and abs(c.net_cash_inr - h[5]) <= abs(h[5]) * NEAR_CASH
+            ):
+                r.status = "AMBIGUOUS"
+                r.reason = (
+                    f"looks like transaction {h[0]}, confirmed by hand for {h[3]} with {h[4].normalize():f} "
+                    f"units; if it is the same purchase, void {h[0]}, reject this batch and import again"
+                )
+                break
+
+
 def _blocking_rows(parsed: ParsedFile) -> list[str]:
     return [
         f"row {r.row_no}: {r.reason}"
@@ -264,6 +319,17 @@ def commit_batch(db: Session, batch_id: int, *, accept_skipped: bool = False) ->
     blocking = batch[1].get("blocking", [])
     if blocking:
         raise LedgerError("batch has blocking problems: " + "; ".join(blocking))
+    # the preview compared the file with the hand entries of its time; a later one could be counted twice
+    if db.execute(
+        text(
+            """SELECT 1 FROM transactions t JOIN import_batches b ON b.id = :id
+               WHERE t.verification_status = 'MANUAL_CONFIRMED' AND t.recorded_at > b.received_at LIMIT 1"""
+        ),
+        {"id": batch_id},
+    ).first():
+        raise LedgerError(
+            f"a SIP was confirmed by hand after this preview: reject batch {batch_id} and import it again"
+        )
 
     rows = db.execute(
         text(

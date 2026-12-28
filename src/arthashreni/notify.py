@@ -80,6 +80,30 @@ def notify_review_ready(dataset: str, period: date) -> str:
     )
 
 
+def notify_problems(dataset: str, queued: int, failed: Sequence[str]) -> str:
+    """New review items, failed fetches or a crashed job. The caller passes only what is new, so an unchanged
+    problem stays silent. Names and counts only, no figures."""
+    if get_settings().notify == "off":
+        return "off"
+    parts = []
+    if failed:
+        parts.append(f"Failed: {', '.join(failed)}.")
+    if queued:
+        parts.append(f"{queued} new item(s) to review: arthashreni quarantine list")
+    return _send(f"ArthaShreni {dataset.upper()}: data needs attention", " ".join(parts), urgent=False)
+
+
+def notify_sip_waiting(dataset: str, count: int) -> str:
+    """SIP instalments past their date with no purchase in the ledger: a request, with no figures."""
+    if get_settings().notify == "off":
+        return "off"
+    return _send(
+        f"ArthaShreni {dataset.upper()}: {count} SIP instalment(s) to confirm",
+        "Import the statement, or run: arthashreni sip due",
+        urgent=False,
+    )
+
+
 def send_test(dataset: str) -> str:
     return _send(
         f"ArthaShreni {dataset.upper()}: test",

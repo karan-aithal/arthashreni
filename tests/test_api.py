@@ -14,7 +14,7 @@ PASSWORD = "correct horse battery"
 
 
 @pytest.fixture(scope="module", autouse=True)
-def local_user() -> Iterator[None]:
+def local_user(test_database: None) -> Iterator[None]:  # without it, this ran against the live database
     engine = create_engine(get_settings().db_owner_url.get_secret_value())
     with engine.begin() as conn:
         conn.execute(
