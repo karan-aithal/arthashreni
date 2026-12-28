@@ -1,4 +1,6 @@
 import csv
+import re
+import zipfile
 from datetime import date
 from pathlib import Path
 
@@ -63,6 +65,29 @@ def test_read_table_csv_skips_blank_lines_and_normalises_headers(tmp_path: Path)
     ]
     with pytest.raises(ValueError, match="no header row"):
         tables.read_table(p, {"nonexistent"})
+
+
+def test_xlsx_with_a_wrong_declared_size_is_read_in_full(tmp_path: Path) -> None:
+    """Zerodha Console workbooks say `<dimension ref="A1"/>` whatever they hold."""
+    wb = Workbook()
+    assert wb.active is not None
+    wb.active["B3"] = "Tradebook for Mutual Funds"
+    for col, name in enumerate(sorted(console.TRADEBOOK_REQUIRED), start=2):
+        wb.active.cell(5, col, name.replace("_", " ").title())
+        wb.active.cell(6, col, f"v-{name}")
+    wb.save(tmp_path / "ok.xlsx")
+    p = tmp_path / "t.xlsx"
+    with zipfile.ZipFile(tmp_path / "ok.xlsx") as src, zipfile.ZipFile(p, "w") as dst:
+        for item in src.namelist():
+            body = src.read(item)
+            if item == "xl/worksheets/sheet1.xml":
+                body, n = re.subn(rb'<dimension ref="[^"]+"', b'<dimension ref="A1"', body)
+                assert n == 1
+            dst.writestr(item, body)
+    assert detect.detect_format(p) == detect.ZERODHA_TRADEBOOK
+    assert tables.read_table(p, console.TRADEBOOK_REQUIRED) == [
+        {name: f"v-{name}" for name in console.TRADEBOOK_REQUIRED}
+    ]
 
 
 def test_read_table_xlsx_finds_header_below_title_rows(tmp_path: Path) -> None:
