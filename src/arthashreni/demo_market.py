@@ -71,6 +71,6 @@ def load_demo_market(directory: Path = DEMO_MARKET_DIR) -> list[RunResult]:
     windows["sec_companyfacts"] = Window(date(2026, 1, 1), DEMO_TODAY)  # filings from earlier in 2026
     results += run_daily(
         "demo", DEMO_TODAY, transport=transport, offline=True, sleep=lambda _s: None, force=True,
-        windows=windows,
+        windows=windows, only=set(windows),
     )  # fmt: skip
     return results

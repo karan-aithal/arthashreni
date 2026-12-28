@@ -52,6 +52,7 @@ class RunResult:
     unknown_assets: int = 0
     detail: str = ""
     quarantine_ids: list[int] = field(default_factory=list)
+    newly_failing: bool = False  # first failure of a source that queues nothing for review (news)
 
 
 def check_consent(source_id: str, *, offline: bool = False) -> None:
@@ -70,7 +71,7 @@ def save_raw(payload: RawPayload, raw_dir: Path) -> str:
     return str(path)
 
 
-def _mark(db: Session, source_id: str, ok: bool) -> None:
+def mark_source(db: Session, source_id: str, ok: bool) -> None:
     col = "last_success_at" if ok else "last_failure_at"
     db.execute(text(f"UPDATE ref.data_source_registry SET {col} = now() WHERE id = :s"), {"s": source_id})  # noqa: S608
 
@@ -360,7 +361,7 @@ def run_adapter(
         placed = _store_batch(db, dataset, sid, payload, observations, raw_id, result)
         _cross_check_fx(db, {d for k, _, _, d in placed if k == "fx"}, result)
         _cross_check_prices(db, placed, result)
-        _mark(db, sid, True)
+        mark_source(db, sid, True)
         store.clear_pending(db, "data_source_registry", sid, "provider_outage", "source answered again")
     log.info(
         "ingest ok",
@@ -397,6 +398,6 @@ def _failed(
             qid = store.quarantine(db, "raw_payloads", str(raw_id), check, {"error": message}, sid)
         else:
             qid = store.quarantine(db, "data_source_registry", sid, check, {"error": message}, sid)
-        _mark(db, sid, False)
+        mark_source(db, sid, False)
     log.error("ingest failed", extra={"data": {"source": sid, "status": status, "error": message[:200]}})
     return RunResult(sid, status, detail=message, quarantine_ids=[] if qid is None else [qid])

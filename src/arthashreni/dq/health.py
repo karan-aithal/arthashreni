@@ -22,9 +22,10 @@ FRESHNESS: dict[str, tuple[str, Market, str | None]] = {
 }
 # `manual_prices` has no publication schedule (it carries any asset's prices): its freshness is judged per
 # asset by `db.as_of`, not per source.
-NETWORK_SOURCES = {"amfi_nav", "sbi_tt_archive", "fbil_ref", "tiingo_eod", "sec_companyfacts"}
-# Fundamentals change quarterly, so they are judged by the age of the last fetch, not a calendar.
-FUNDAMENTALS_MAX_AGE_DAYS = 30
+NETWORK_SOURCES = {"amfi_nav", "sbi_tt_archive", "fbil_ref", "tiingo_eod", "sec_companyfacts",
+                   "rss_rbi", "rss_sebi", "rss_fed"}  # fmt: skip
+# No publication calendar (filings are quarterly, news has no schedule): judged by the age of the last fetch.
+MAX_FETCH_AGE_DAYS = {"sec_companyfacts": 30, "rss_rbi": 3, "rss_sebi": 3, "rss_fed": 3}
 
 
 @dataclass(frozen=True)
@@ -104,11 +105,11 @@ def source_health(db: Session, today: date, consented: set[str]) -> HealthReport
                 observed = observed_for(db, market, rate_type, today, datetime.now(UTC))
                 res = staleness(latest, today, market, r.expected_delay_days, observed)
                 fresh, note = res.status, res.note
-        elif r.id == "sec_companyfacts":
-            latest = _latest(db, r.id, "fundamentals")
+        elif r.id in MAX_FETCH_AGE_DAYS:
+            latest = _latest(db, r.id, "fundamentals") if r.id == "sec_companyfacts" else None
             if r.last_success_at is not None:
                 age = (datetime.now(UTC) - r.last_success_at).days
-                fresh = QualityStatus.OK if age <= FUNDAMENTALS_MAX_AGE_DAYS else QualityStatus.STALE
+                fresh = QualityStatus.OK if age <= MAX_FETCH_AGE_DAYS[r.id] else QualityStatus.STALE
                 note = None if fresh is QualityStatus.OK else f"last fetch {age} days ago"
         failing = r.last_failure_at is not None and (
             r.last_success_at is None or r.last_failure_at > r.last_success_at

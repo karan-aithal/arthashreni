@@ -72,7 +72,7 @@ def run_slot(
     bad = [r for r in results if r.status in ("FAILED", "SCHEMA_DRIFT")]
     ran = [r for r in results if r.status != "SKIPPED"]
     # a source that is still failing queues nothing new, so only the first failure is announced
-    failed = [r.source_id for r in bad if r.quarantine_ids]
+    failed = [r.source_id for r in bad if r.quarantine_ids or r.newly_failing]
     if "error" in risk and _last_error(dataset, scheduled_for) is None:
         failed.append("daily risk check")
     queued = sum(len(r.quarantine_ids) for r in results if r not in bad)

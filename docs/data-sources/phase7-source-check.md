@@ -80,8 +80,18 @@ No downloader was built into the repo; these were single requests (`curl` or Pla
 
 These were one-off personal downloads. No scheduled or repeat fetching is approved by this record.
 
+## Third pass: news feed terms (fetched 2026-12-28)
+
+| Site | Feed | Terms, quoted |
+| --- | --- | --- |
+| RBI | 200. The RSS page invites subscription. Dates name no zone | [Disclaimer](https://www.rbi.org.in/Scripts/Disclaimer.aspx): material "may be reproduced accurately and without modification, subject to appropriate acknowledgement of the RBI as the source". Under "Links to this Web Site from other web sites": "caching and links to, and the framing of this Web Site or any of the contents are prohibited". robots.txt answered with an error page (418), so it was not read |
+| SEBI | 200. 27 of 30 items were enforcement orders and recovery notices naming persons | [Website policy](https://www.sebi.gov.in/website-policy.html): "may be reproduced free of charge after taking proper permission by sending a mail to us"; "We do not object to you linking directly to the information that is hosted on this Website and no prior permission is required"; pages must open in a new window. robots.txt allows the feed |
+| Federal Reserve | 200 (`press_monetary.xml`) | [Disclaimer](https://www.federalreserve.gov/disclaimer.htm): "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission". No robots.txt (404) |
+
+Result: ADR-0039 fetches headlines and links from these three. PIB and NSE stay manual.
+
 ## What this means
 
-- Nothing changes in the code. Holdings and news stay manual imports. **V35 and V36 stay open.**
-- Personal reading and saving a file for your own use looks acceptable at these sources, but none of the AMC, NSE, BSE or PIB terms were actually read. Vanguard's clause is the one confirmed restriction (do not redistribute).
+- Holdings stay manual imports. **V35 stays open; V36 is open for every feed not in the third pass.**
+- Personal reading and saving a file for your own use looks acceptable at these sources, but the NSE, BSE and PIB terms were not read. Vanguard's clause is the one confirmed restriction (do not redistribute).
 - Open items: read AMFI and each AMC's terms; find UTI's and Quant's holdings pages; read the current Master Circular for the disclosure deadline; confirm PIB and NSE feed URLs by hand in a browser; check Bank of Korea.

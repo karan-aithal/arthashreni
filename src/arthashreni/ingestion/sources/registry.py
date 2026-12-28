@@ -249,7 +249,49 @@ _SPECS: list[SourceSpec] = [
         "News",
         "manual",
         1,
-        notes="Manual RSS/Atom file import (`news import`); no fetcher, terms unchecked (V36).",
+        notes="Any other feed: manual RSS/Atom file import (`news import`), no fetcher (V36).",
+    ),
+    *(
+        SourceSpec(
+            sid,
+            name,
+            provider,
+            "News",
+            "none",
+            1,
+            adapter="rss",
+            rate_limit="1 fetch/day (own limit)",
+            min_interval_seconds=5,
+            daily_quota=8,  # two runs, each with up to four attempts
+            terms_url=terms,
+            storage_permitted=storage,
+            redistribution_permitted="not used; headlines stay on this computer",
+            enabled=True,
+            notes="Headline, link and date only; the feed itself is not kept (ADR-0039).",
+        )
+        for sid, name, provider, terms, storage in (
+            (
+                "rss_rbi",
+                "Reserve Bank of India press releases",
+                "rbi",
+                "https://www.rbi.org.in/Scripts/Disclaimer.aspx",
+                "reproduction allowed with acknowledgement; 'caching' of the site prohibited",
+            ),
+            (
+                "rss_sebi",
+                "SEBI press releases and circulars",
+                "sebi",
+                "https://www.sebi.gov.in/website-policy.html",
+                "direct links need no permission; reproducing material does",
+            ),
+            (
+                "rss_fed",
+                "US Federal Reserve monetary policy releases",
+                "federal_reserve",
+                "https://www.federalreserve.gov/disclaimer.htm",
+                "public domain unless marked otherwise",
+            ),
+        )
     ),
     SourceSpec(
         "social",

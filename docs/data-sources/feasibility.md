@@ -28,7 +28,10 @@ Legend for **Automation**: `yes` = terms or official docs allow scripted access 
 | `fund_disclosures` | Fund-house monthly portfolio files | Fund holdings | not checked (per fund house, V35) | manual CSV | — | — | 1 | manual only |
 | `issuer_etf_holdings` | US ETF issuer holdings files | ETF holdings | not checked (V35) | manual CSV | — | — | 1 | manual only |
 | `sebi_nse_bse_ipo` | SEBI/NSE/BSE DRHP/RHP | IPO filings | manual download (NSE automation prohibited) | — | — | — | 1 | later |
-| `official_rss` | Official RSS feeds | News | not checked (V36) | manual file import | — | — | 1 | manual only |
+| `official_rss` | Any other official RSS feed | News | not checked (V36) | manual file import | — | — | 1 | manual only |
+| `rss_rbi` | RBI press releases feed | News | yes, on the investor's decision (feed offered for subscription; "caching" wording is unclear, ADR-0039) | none | 1 fetch/day (own limit) | reproduction allowed with acknowledgement; headline and link only | 1 | yes |
+| `rss_sebi` | SEBI press releases and circulars feed | News | yes, links only (direct links need no permission; reproduction does) | none | 1 fetch/day (own limit) | headline and link only; enforcement notices left out | 1 | yes |
+| `rss_fed` | US Federal Reserve monetary policy feed | News | yes | none | 1 fetch/day (own limit) | public domain unless marked otherwise; headline and link only | 1 | yes |
 | `social` | Reddit, X, Discord | Social | out of scope | — | — | — | — | no |
 
 ## Evidence per source
