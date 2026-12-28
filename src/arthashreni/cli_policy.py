@@ -471,8 +471,10 @@ def review_explain(
     period: Annotated[str | None, typer.Option(help="Month, e.g. 2026-11-01")] = None,
     on: Annotated[str | None, typer.Option("--date")] = None,
     url: Annotated[str | None, typer.Option(help="Local model server; default ARTHA_LLM_URL.")] = None,
+    save: Annotated[bool, typer.Option(help="Show it on the Monthly Report page.")] = False,
 ) -> None:
-    """The monthly report plus a checked explanation by the local model. Only the model call log is stored."""
+    """The monthly report plus a checked explanation by the local model. Without --save only the model call
+    log is stored."""
     from arthashreni import assistant
     from arthashreni.ai.client import LocalModel
     from arthashreni.reports.monthly import monthly_markdown
@@ -491,6 +493,8 @@ def review_explain(
         except pstore.PolicyError as exc:
             _fail(str(exc))
         out = assistant.explain_review(db, m.recommendation, m.risk.level.drivers, model, embedder)
+    if save:
+        assistant.save_explanation(s.dataset, m.recommendation, out, model.name)
     typer.echo(monthly_markdown(m.recommendation, m.risk.level, m.risk.alerts))
     if out.source == "llm":
         typer.echo("## Explanation by the local model (numbers and citations checked; meaning is not)")

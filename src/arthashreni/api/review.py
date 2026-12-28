@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from arthashreni.api.auth import RequireSession
 from arthashreni.api.serialize import jsonable
+from arthashreni.assistant import load_explanation
 from arthashreni.core.config import get_settings
 from arthashreni.db.as_of import price_as_of
 from arthashreni.db.session import session_scope
@@ -107,6 +108,7 @@ def _view(
         "line_ids": line_ids,
         "decisions": jsonable(decisions),
         "blockers": jsonable(blocking),
+        "explanation": load_explanation(get_settings().dataset, rec),
         "recommendation": rec.model_dump(mode="json"),
     }
 

@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from arthashreni import assistant
 from arthashreni.ai.client import LocalModel
-from arthashreni.core.config import get_settings
+from arthashreni.core.config import Settings, get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.demo import seed_demo, seed_demo_policy
 from arthashreni.demo_market import DEMO_TODAY, load_demo_market
@@ -54,9 +54,10 @@ def test_benchmark_on_the_fixture_month() -> None:
     load_demo_market()
     seed_demo_policy()
     s = get_settings()
-    model = Timed(s.llm_url, s.llm_model, timeout=600)
+    url = Settings.model_fields["llm_url"].default  # conftest points every other test at a dead port
+    model = Timed(url, s.llm_model, timeout=600)
     model.seconds = []
-    embedder = LocalModel(s.llm_url, s.llm_embed_model)
+    embedder = LocalModel(url, s.llm_embed_model)
     print(f"\nmodel {s.llm_model} {model.quantization()}, embeddings {s.llm_embed_model}")
 
     for case in ("demo month", "demo month + hostile news"):

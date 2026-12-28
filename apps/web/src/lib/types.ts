@@ -67,9 +67,11 @@ export interface Decision {
   id: number; recommendation_id: number; line_id: number | null; period: string; subject: string | null;
   action: string | null; recommended_inr: M | null; decision: string; reason: string; modified_inr: M | null; decided_at: string;
 }
+export interface Explanation { text: string; note: string; model: string; written_at: string; current: boolean }
 export interface Review {
   dataset: string; stored: boolean; id: number | null; line_ids: number[]; decisions: Decision[];
   blockers: { what: string; fix: string }[]; recommendation: Recommendation;
+  explanation: Explanation | null;
 }
 export interface Decisions { dataset: string; items: Decision[] }
 export interface Fact { label: string; value: M }
