@@ -1,0 +1,60 @@
+"""The checklist of what holds back new money names every cause at once."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+
+from arthashreni import jobs, notify
+from arthashreni.core.config import get_settings
+from arthashreni.db.session import session_scope
+from arthashreni.demo import seed_demo, seed_demo_policy
+from arthashreni.demo_market import DEMO_TODAY, load_demo_market
+from arthashreni.policy import store as pstore
+from arthashreni.policy.context import Certainty
+from arthashreni.review import blockers, monthly_review
+
+pytestmark = pytest.mark.usefixtures("ledger_db")
+PERIOD = DEMO_TODAY.replace(day=1)
+
+
+def _what() -> list[str]:
+    with session_scope("demo") as db:
+        found = blockers(db, monthly_review(db, "demo", PERIOD, DEMO_TODAY))
+    assert all(b.fix.startswith("arthashreni ") for b in found)
+    return [b.what for b in found]
+
+
+def test_every_cause_is_listed_then_cleared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARTHA_RAW_DIR", str(tmp_path / "raw"))
+    monkeypatch.setenv("ARTHA_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    seed_demo()
+    with session_scope("demo") as db:
+        pstore.set_budget(db, Decimal("10000"), date(2026, 1, 1))
+        pstore.set_context(db, "essential_expenses_inr", None, Certainty.UNKNOWN)
+    found = _what()
+    assert found[:3] == [
+        "no approved Investment Policy Statement",
+        "emergency fund not entered",
+        "essential expenses not entered",
+    ]
+    assert found[-1].endswith("holding(s) without a current price")
+
+    sent: list[tuple[str, ...]] = []
+    monkeypatch.setattr(notify, "notify_review_ready", lambda ds, p, b=(): sent.append(tuple(b)) or "sent")
+    assert jobs.run_monthly("demo", datetime(2026, 11, 2, 12, tzinfo=jobs.IST)) == "OK"
+    assert sent and sent[0][:3] == tuple(found[:3])
+    with session_scope("demo") as db:
+        summary = db.execute(
+            text("SELECT summary FROM ref.job_runs WHERE job_name = :n"), {"n": jobs.monthly_name("demo")}
+        ).scalar_one()
+    assert summary["blocking"] == list(sent[0])
+
+    load_demo_market()
+    seed_demo_policy()
+    left = _what()
+    assert not set(left) & set(found[:3])
+    get_settings.cache_clear()

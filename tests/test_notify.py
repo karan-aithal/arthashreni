@@ -106,6 +106,8 @@ def test_a_waiting_review_is_announced_without_figures(calls: list[list[str]]) -
         "Open the Monthly Report page. Nothing happens until you decide.",
     ]
     assert "--urgency=normal" in calls[0]
+    notify.notify_review_ready("demo", date(2026, 11, 1), ["no approved IPS", "emergency fund not entered"])
+    assert calls[1][-1].startswith("To fix first: no approved IPS; emergency fund not entered. Open the")
 
 
 def test_a_waiting_review_is_silent_when_notifications_are_off(
