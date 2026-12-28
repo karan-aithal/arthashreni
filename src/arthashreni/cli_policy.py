@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from arthashreni.core.config import PROJECT_ROOT, get_settings
 from arthashreni.db.session import session_scope
@@ -101,6 +103,60 @@ def sip_end(mandate_id: int, on: Annotated[str, typer.Option("--on")]) -> None:
     with session_scope() as db:
         pstore.change_sip(db, mandate_id, status="ENDED", end_date=date.fromisoformat(on))
     typer.echo("recorded")
+
+
+@sip_app.command("due")
+def sip_due(on: Annotated[str | None, typer.Option("--date")] = None) -> None:
+    """Instalments of last month and this month: recorded in the ledger, waiting for you, or upcoming."""
+    today = _day(on)
+    with session_scope() as db:
+        rows = pstore.sip_instalments(db, today)
+        names = _asset_names(db)
+    if not rows:
+        typer.echo("no SIP instalments (record a running SIP with `arthashreni sip add`)")
+    for i in rows:
+        m = i.mandate
+        entry = f"  transaction {i.transaction_id}" if i.transaction_id is not None else ""
+        typer.echo(f"{i.due}  {i.state(today):<8}  mandate {m.id:>3}  {m.amount_inr:>10,.2f}  "
+                   f"{names[m.asset_id]}{entry}")  # fmt: skip
+    if any(i.state(today) == "WAITING" for i in rows):
+        typer.echo(
+            "WAITING: import the statement, or use `arthashreni sip confirm` with the platform's figures"
+        )
+
+
+@sip_app.command("confirm")
+def sip_confirm(
+    mandate_id: int,
+    on: Annotated[str, typer.Option("--date", help="NAV date shown by the platform.")],
+    units: Annotated[Decimal, typer.Option(help="Units allotted.")],
+    nav: Annotated[Decimal, typer.Option()],
+    amount: Annotated[
+        Decimal | None, typer.Option(help="Amount paid, stamp duty included. Default: the mandate's.")
+    ] = None,
+    stamp_duty: Annotated[Decimal, typer.Option()] = Decimal(0),
+) -> None:
+    """Record a SIP the platform already executed. Copy its figures; nothing is estimated or placed."""
+    try:
+        with session_scope() as db:  # leaving without a yes rolls everything back
+            tid = pstore.confirm_sip(
+                db, mandate_id, date.fromisoformat(on), units, nav, date.today(),
+                amount=amount, stamp_duty=stamp_duty,
+            )  # fmt: skip
+            row = db.execute(
+                text("SELECT asset_id, -net_cash_inr FROM transactions WHERE id = :i"), {"i": tid}
+            ).one()
+            typer.echo(
+                f"{_asset_names(db)[row[0]]}: {units} units at NAV {nav} on {on}, paid {row[1]:,.2f} INR"
+            )
+            typer.confirm("Record this in the ledger?", abort=True)
+    except pstore.PolicyError as exc:
+        _fail(str(exc))
+    typer.echo(f"recorded as transaction {tid}")
+
+
+def _asset_names(db: Session) -> dict[int, str]:
+    return {r[0]: r[1] for r in db.execute(text("SELECT id, name FROM ref.assets")).all()}
 
 
 @reserve_app.command("add")

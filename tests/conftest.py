@@ -90,6 +90,7 @@ NO_DB_MODULES = frozenset(
         "test_confidence",
         "test_policy_envelope",
         "test_policy_rules",
+        "test_sip",
         "test_policy_decision",
         "test_risk",
         "test_reports",
@@ -102,8 +103,10 @@ NO_DB_MODULES = frozenset(
 
 
 def _unique(name: str) -> str:
-    """Inside mutmut's copy (`mutants/`) workers run in parallel, so each process gets its own database."""
-    return f"{name}_{os.getpid()}"[:63] if "mutants" in Path(__file__).parts else name
+    """Inside mutmut's copy (`mutants/`) workers run in parallel, so each process gets its own database.
+    ARTHA_TEST_DB_SUFFIX does the same for test runs started side by side (several worktrees, or shards)."""
+    suffix = str(os.getpid()) if "mutants" in Path(__file__).parts else os.environ.get("ARTHA_TEST_DB_SUFFIX")
+    return f"{name[:50]}_{suffix}"[:63] if suffix else name
 
 
 @pytest.fixture(scope="session")
