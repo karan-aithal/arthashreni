@@ -8,13 +8,14 @@ import json
 import os
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from arthashreni import jobs, research_store
+from arthashreni import jobs, research_store, spending
 from arthashreni.api.app import app
 from arthashreni.api.auth import hash_password
 from arthashreni.core.config import PROJECT_ROOT, get_settings
@@ -37,6 +38,7 @@ ENDPOINTS = {
     "quarantine": "/quarantine",
     "plan": "/plan",
     "research": "/research",
+    "spending": "/spending",
 }
 
 
@@ -52,6 +54,17 @@ def _add_research() -> None:
         ).scalar_one()
         research_store.record_ipo_fact(db, "DEMO-IPO-MAIN", "min_lot_value", "14800", "demo RHP p.1")
         research_store.add_claim(db, "rupee", "DEMO claim: little changed", "NEWS", news)
+
+
+def _add_spending() -> None:
+    """Two invented months, the older one cut short."""
+    with session_scope("demo") as db:
+        for m, whole in ((10, False), (11, True)):
+            totals = {"rent": Decimal("15000.00"), "food": Decimal(m * 100), "investment": Decimal("3000.50")}
+            month = spending.Month(
+                date(2026, m, 1), date(2026, m, 2), date(2026, m, 28), 9, whole, Decimal("50000.00"), totals
+            )
+            spending.save_months(db, "Demo Bank", [month])
 
 
 class _FixtureDay(date):
@@ -81,6 +94,7 @@ def client(ledger_db: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
             {"h": hash_password(PASSWORD)},
         )
     _add_research()
+    _add_spending()
     c = TestClient(app)
     assert c.post("/auth/login", json={"username": "demo", "password": PASSWORD}).status_code == 200
     yield c

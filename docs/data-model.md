@@ -125,6 +125,14 @@ Both tables are append-only and exist per dataset (`demo`, `real`).
 - **llm_calls** — `id, called_at, purpose, model, quantization, prompt_version, inputs_sha256, output, accepted, problems text[]`. Every model answer is stored, rejected ones included.
 - **embeddings** — `id, evidence_kind (NEWS), evidence_id, model, text_sha256, vector real[], recorded_at`, `UNIQUE(evidence_kind, evidence_id, model, text_sha256)`. The hash ties a vector to the exact text; similarity is computed in SQL (no vector store; one needs an ADR).
 
+### Spend tracking (ADR-0037)
+
+Append-only, per dataset. No statement row is stored.
+
+- **spend_months** — `id, account, month, first_day, last_day, row_count, whole, money_in_inr, money_out_inr, recorded_at`. A month read again is a new row; the highest `id` per `(account, month)` counts.
+- **spend_totals** — `month_id, category, amount_inr`, primary key `(month_id, category)`; the categories of a month add up to `money_out_inr`.
+- **spend_payees** — `id, payee, category, recorded_at`. The newest label of a payee counts.
+
 ## 7. Invariant-to-mechanism map
 
 | Invariant | Mechanism |

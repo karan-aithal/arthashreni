@@ -4,7 +4,7 @@ import { render } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import type { Decisions, EvidenceSet, Health, ImportDetail, Imports, Jobs, M, Plan, Portfolio, Quarantine, Research, Review, Risk, Transactions } from "@/lib/types";
+import type { Decisions, EvidenceSet, Health, ImportDetail, Imports, Jobs, M, Plan, Portfolio, Quarantine, Research, Review, Risk, Spending, Transactions } from "@/lib/types";
 import { OverviewView } from "@/views/Overview";
 import { PortfolioView } from "@/views/Portfolio";
 import { ImportReviewView } from "@/views/ImportReview";
@@ -15,12 +15,14 @@ import { ReportView } from "@/views/Report";
 import { DecisionsView } from "@/views/Decisions";
 import { PlanView } from "@/views/Plan";
 import { ResearchView } from "@/views/Research";
+import { SpendingView } from "@/views/Spending";
 import stored from "@fixtures/review-stored.json";
 import evidence from "@fixtures/evidence.json";
 import decisions from "@fixtures/decisions.json";
 import plan from "@fixtures/plan.json";
 import research from "@fixtures/research.json";
 import jobs from "@fixtures/jobs.json";
+import spending from "@fixtures/spending.json";
 import portfolio from "@fixtures/portfolio.json";
 import risk from "@fixtures/risk.json";
 import review from "@fixtures/review.json";
@@ -44,6 +46,7 @@ const D = decisions as unknown as Decisions;
 const PL = plan as unknown as Plan;
 const RS = research as unknown as Research;
 const J = jobs as unknown as Jobs;
+const SP = spending as unknown as Spending;
 
 const isM = (o: unknown): o is M =>
   typeof o === "object" && o !== null && "value" in o && "status" in o && "as_of" in o && "sources" in o;
@@ -56,7 +59,7 @@ function measuredIn(o: unknown, out: M[] = []): M[] {
   return out;
 }
 
-const everything = () => measuredIn([P, R, T, S, E, D, PL, RS, ID]);
+const everything = () => measuredIn([P, R, T, S, E, D, PL, RS, ID, SP]);
 const cited = S.recommendation.lines.flatMap((l) => l.evidence_ids);
 
 // The Measured values each page promises to show (everything else in the response is deliberately not on the page).
@@ -84,6 +87,7 @@ const required: Record<string, M[]> = {
   Decisions: D.items.flatMap((d) => [d.recommended_inr, d.modified_inr].filter((m): m is M => m !== null)),
   Plan: measuredIn(PL),
   Research: measuredIn(RS),
+  Spending: measuredIn(SP),
 };
 
 const pages: [string, () => ReactElement][] = [
@@ -98,6 +102,7 @@ const pages: [string, () => ReactElement][] = [
   ["Decisions", () => <DecisionsView d={D} />],
   ["Plan", () => <PlanView p={PL} />],
   ["Research", () => <ResearchView r={RS} />],
+  ["Spending", () => <SpendingView s={SP} />],
 ];
 
 describe.each(pages)("%s", (name, view) => {

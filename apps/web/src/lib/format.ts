@@ -69,3 +69,9 @@ export function fmtPct(s: string, dp = 2): string {
 export function fmtDate(iso: string): string {
   return iso.slice(0, 10);
 }
+
+/** "own_transfer" as "Own transfer". */
+export function categoryName(id: string): string {
+  const words = id.replaceAll("_", " ");
+  return words === "emi" ? "EMI" : words.charAt(0).toUpperCase() + words.slice(1);
+}

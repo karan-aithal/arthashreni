@@ -28,7 +28,7 @@ from arthashreni.ledger.types import LedgerError
 router = APIRouter(tags=["imports"])
 
 
-async def _file(request: Request, _: RequireSession) -> bytes:
+async def upload_body(request: Request, _: RequireSession) -> bytes:
     """The raw request body, read only after the session check and never beyond the size limit."""
     body = bytearray()
     async for chunk in request.stream():
@@ -53,7 +53,7 @@ def accounts(_: RequireSession) -> list[str]:
 
 @router.post("/imports/preview", status_code=201)
 def preview(
-    body: Annotated[bytes, Depends(_file)],
+    body: Annotated[bytes, Depends(upload_body)],
     name: Annotated[str, Query(min_length=1, max_length=200)],
     account: str | None = None,
 ) -> UploadOut:

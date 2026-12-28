@@ -1,0 +1,84 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { BankStatement } from "@/components/BankStatement";
+import { categoryName } from "@/lib/format";
+import { SpendingView } from "@/views/Spending";
+import type { SpendPreview, Spending } from "@/lib/types";
+import spending from "@fixtures/spending.json";
+
+const S = spending as unknown as Spending;
+const m = (value: string) => ({ value, status: "ok" as const, as_of: "2026-11-28T00:00:00+00:00", sources: ["statement"], notes: [] });
+const preview: SpendPreview = {
+  rows: 6, notes: [],
+  months: [
+    { month: "2026-10-01", first_day: "2026-10-01", last_day: "2026-10-30", rows: 4, skipped: "already saved", money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
+    { month: "2026-11-01", first_day: "2026-11-02", last_day: "2026-11-29", rows: 2, skipped: null, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
+  ],
+  payees: [
+    { payee: "LANDLORD", category: "uncategorised", payments: 2, total: m("30000.00") },
+    { payee: "SHOP", category: "mixed", payments: 2, total: m("9.00") },
+  ],
+};
+const file = new File(["%PDF"], "acct statement.pdf");
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+let sent: { url: string; init: RequestInit }[];
+
+beforeEach(() => {
+  sent = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url === "/api/auth/me") return reply({ csrf_token: "t0k" });
+    sent.push({ url, init });
+    if (url.includes("/labels")) return reply({ saved: 1 });
+    return url.includes("/save") ? reply({ saved: 1, skipped: 1 }) : reply(preview);
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function read(password = "") {
+  fireEvent.change(screen.getByLabelText("Statement file"), { target: { files: [file] } });
+  if (password) fireEvent.change(screen.getByLabelText(/PDF password/), { target: { value: password } });
+  fireEvent.submit(screen.getByRole("button", { name: "Read statement" }).closest("form")!);
+}
+
+it("previews, remembers a payee, then saves; the password never goes in the address", async () => {
+  const onSaved = vi.fn();
+  const { container } = render(<main><SpendingView s={S}><BankStatement accounts={["HDFC"]} choices={S.choices} onSaved={onSaved} /></SpendingView></main>);
+  read("pé s");
+  const save = await screen.findByRole("button", { name: "Save 1 month(s)" });
+  expect(sent[0].url).toBe("/api/spending/preview?name=acct+statement.pdf&account=HDFC");
+  expect(sent[0].init.body).toBe(file);
+  expect(sent[0].init.headers).toEqual({ "X-Statement-Password": "p%C3%A9%20s", "X-CSRF-Token": "t0k", "Content-Type": "application/octet-stream" }); // pragma: allowlist secret
+  expect(screen.getByText("Skipped: already saved")).toBeInTheDocument();
+  expect((await axe(container)).violations).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText("Category of LANDLORD"), { target: { value: "rent" } });
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Remember 1 changed payee(s)" }));
+  await screen.findByText(/Remembered 1 payee/);
+  expect(sent[1].init.body).toBe(JSON.stringify({ labels: { LANDLORD: "rent" } }));
+  expect(sent[2].url).toContain("/spending/preview");
+
+  fireEvent.click(screen.getByRole("button", { name: "Save 1 month(s)" }));
+  await screen.findByText("Saved 1 month(s), skipped 1.");
+  expect(sent[3].url).toContain("/api/spending/save?");
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText(/PDF password/)).toHaveValue("");
+});
+
+it("drops the preview when the account changes, and says why a file was refused", async () => {
+  render(<BankStatement accounts={[]} choices={S.choices} onSaved={() => {}} />);
+  read();
+  await screen.findByText("Check before saving");
+  fireEvent.change(screen.getByLabelText("Bank account"), { target: { value: "Other" } });
+  await waitFor(() => expect(screen.queryByText("Check before saving")).toBeNull());
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.endsWith("/me") ? reply({ csrf_token: "t" }) : reply({ detail: "the PDF needs its password" }, 422))));
+  read();
+  await screen.findByText(/Not done: 422 .*needs its password/);
+});
+
+it("shows an empty state and readable category names", () => {
+  render(<SpendingView s={{ ...S, months: [], categories: [] }} />);
+  expect(screen.getByText(/No month saved yet/)).toBeInTheDocument();
+  expect([categoryName("emi"), categoryName("own_transfer")]).toEqual(["EMI", "Own transfer"]);
+});
