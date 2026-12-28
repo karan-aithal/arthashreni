@@ -1,7 +1,7 @@
 """Ledger and import views (read-only, Phase 6). Effective view only: corrections applied, voids removed.
 
 A ledger row is a recorded fact, so its amounts carry status `ok` with the trade date as-of and the row id as
-source. Nothing here writes; committing or rejecting an import stays in the CLI (it needs approval)."""
+source. Nothing here writes; uploading and committing a statement is in `api/imports.py` (ADR-0036)."""
 
 from datetime import date
 from decimal import Decimal

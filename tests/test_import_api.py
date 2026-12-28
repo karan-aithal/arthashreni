@@ -1,0 +1,136 @@
+"""Statement upload over HTTP (ADR-0036): preview, commit, reject, and what is refused."""
+
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+from arthashreni.api import imports
+from arthashreni.api.app import app
+from arthashreni.api.auth import hash_password
+from arthashreni.core.config import get_settings
+from arthashreni.db.session import session_scope
+from arthashreni.ledger.assets import add_asset
+from arthashreni.ledger.repository import add_account
+
+pytestmark = pytest.mark.usefixtures("ledger_db")
+PASSWORD = "correct horse battery"  # pragma: allowlist secret
+HEAD = "symbol,isin,trade_date,exchange,segment,series,trade_type,quantity,price,trade_id"
+BUY = "FUND,ZZUPLOADMF01,2026-11-0{n},BSE,MF,,buy,10,100.5,t{n}"
+
+
+@pytest.fixture(scope="module")
+def client(ledger_db: str) -> Any:
+    with session_scope("demo") as db:
+        add_account(db, platform="ZERODHA_COIN", account_kind="DEMAT", label="COIN")
+        add_asset(
+            db,
+            "demo",
+            asset_class="MF",
+            name="Upload Fund",
+            currency="INR",
+            country="IN",
+            isin="ZZUPLOADMF01",
+        )
+    engine = create_engine(get_settings().db_owner_url.get_secret_value())
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO ref.local_user (id, username, password_hash) VALUES (1, 'demo', :h)"),
+            {"h": hash_password(PASSWORD)},
+        )
+    engine.dispose()
+    c = TestClient(app)
+    assert c.post("/auth/login", json={"username": "demo", "password": PASSWORD}).status_code == 200
+    c.headers["X-CSRF-Token"] = c.get("/auth/me").json()["csrf_token"]
+    return c
+
+
+def upload(c: TestClient, *rows: str, name: str = "tradebook.csv", account: str = "COIN") -> Any:
+    body = "\n".join([HEAD, *rows]) + "\n"
+    return c.post("/imports/preview", params={"name": name, "account": account}, content=body.encode())
+
+
+def ledger_rows() -> int:
+    with session_scope("demo") as db:
+        return int(db.execute(text("SELECT count(*) FROM transactions")).scalar_one())
+
+
+def test_a_preview_changes_nothing_until_it_is_added(client: TestClient) -> None:
+    assert client.get("/accounts").json() == ["COIN"]
+    r = upload(client, BUY.format(n=1), BUY.format(n=2), name="../../etc/book.csv")
+    assert r.status_code == 201, r.text
+    batch = r.json()["batch_id"]
+    d = client.get(f"/imports/{batch}").json()
+    assert (d["file_name"], d["status"], d["new"], d["can_commit"]) == ("book.csv", "PREVIEW", 2, True)
+    row = d["rows"][0]
+    assert (row["date"], row["type"], row["asset"], row["raw"]) == ("2026-11-01", "BUY", "Upload Fund", None)
+    assert (row["quantity"]["value"], row["price"]["value"], row["quantity"]["status"]) == (
+        "10",
+        "100.5",
+        "ok",
+    )
+    assert row["net_cash_inr"]["value"].startswith("-1005") and ledger_rows() == 0
+    # the same file again leads back to the waiting preview
+    assert upload(client, BUY.format(n=1), BUY.format(n=2)).json()["batch_id"] == batch
+    done = client.post(f"/imports/{batch}/commit")
+    assert done.status_code == 200 and done.json() == {"inserted": 2, "open_differences": 0}
+    assert ledger_rows() == 2 and client.get(f"/imports/{batch}").json()["can_commit"] is False
+    assert client.post(f"/imports/{batch}/commit").status_code == 409  # never twice
+    assert client.post(f"/imports/{batch}/reject").status_code == 409
+
+
+def test_overlapping_rows_are_skipped_and_a_discarded_file_can_return(client: TestClient) -> None:
+    before = ledger_rows()
+    rows = (BUY.format(n=2), BUY.format(n=3))
+    first = upload(client, *rows).json()["batch_id"]
+    assert [r["status"] for r in client.get(f"/imports/{first}").json()["rows"]] == ["DUPLICATE", "NEW"]
+    assert client.post(f"/imports/{first}/reject").json() == {"status": "REJECTED"}
+    again = upload(client, *rows).json()["batch_id"]
+    assert again != first and client.post(f"/imports/{again}/commit").json()["inserted"] == 1
+    only_old = upload(client, BUY.format(n=3)).json()["batch_id"]
+    assert client.get(f"/imports/{only_old}").json()["can_commit"] is False  # nothing new
+    assert ledger_rows() == before + 1
+
+
+def test_a_file_with_a_bad_row_is_shown_but_cannot_be_added(client: TestClient) -> None:
+    before = ledger_rows()
+    batch = upload(client, BUY.format(n=4), BUY.format(n=5).replace("ZZUPLOADMF01", "ZZUNKNOWN001")).json()[
+        "batch_id"
+    ]
+    d = client.get(f"/imports/{batch}").json()
+    bad = d["rows"][1]
+    assert (
+        d["can_commit"] is False
+        and bad["status"] == "REJECTED"
+        and "ZZUNKNOWN001" in bad["raw"]
+        and bad["reason"]
+    )
+    assert bad["quantity"] is None and client.post(f"/imports/{batch}/commit").status_code == 409
+    assert ledger_rows() == before
+
+
+def test_unusable_uploads_are_refused(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    def send(name: str, content: bytes, account: str = "COIN") -> tuple[int, str]:
+        r = client.post("/imports/preview", params={"name": name, "account": account}, content=content)
+        return r.status_code, r.json()["detail"]
+
+    assert send("cas.pdf", b"%PDF")[1].startswith("upload a .csv or .xlsx")
+    assert send("x.csv", b"") == (422, "the file is empty")
+    assert "unrecognised" in send("x.csv", b"a,b\n1,2\n")[1]
+    assert "could not read broken.xlsx" in send("broken.xlsx", b"not a workbook")[1]
+    assert "could not read x.csv" in send("x.csv", b"\xff\xfe\x00")[1]
+    assert "choose the account" in send("x.csv", f"{HEAD}\n{BUY.format(n=6)}\n".encode(), account="")[1]
+    assert client.get("/imports/9999").status_code == 404
+    monkeypatch.setattr(imports, "MAX_FILE_BYTES", 5)
+    assert send("x.csv", b"123456")[0] == 413
+
+
+def test_every_write_needs_a_session_and_its_csrf_token(client: TestClient) -> None:
+    paths = ("/imports/preview?name=x.csv", "/imports/1/commit", "/imports/1/reject")
+    for path in paths:
+        assert TestClient(app).post(path, content=b"x").status_code == 401
+        assert client.post(path, content=b"x", headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    assert (
+        TestClient(app).get("/imports/1").status_code == TestClient(app).get("/accounts").status_code == 401
+    )

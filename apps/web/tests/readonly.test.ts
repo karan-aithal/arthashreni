@@ -1,5 +1,5 @@
 // The UI writes in a few named places only: the login form, and lib/write.ts for the NAV history button
-// (ADR-0028) and for storing a month and recording a decision (ADR-0032). Nothing places or changes a trade.
+// (ADR-0028), for storing a month and recording a decision (ADR-0032) and for statement imports (ADR-0036). Nothing places or changes a trade.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ function files(dir: string): string[] {
 const ALLOWED: Record<string, string[]> = {
   [join("src", "components", "NavBackfill.tsx")]: ["/sources/amfi-history/backfill"],
   [join("src", "components", "Decide.tsx")]: ["/review/store", "/review/decisions"],
+  [join("src", "components", "ImportStatement.tsx")]: ["/imports/preview?${query}", "/imports/${id}/commit", "/imports/${id}/reject"],
 };
 
 describe("writes", () => {

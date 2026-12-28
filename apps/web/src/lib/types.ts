@@ -101,6 +101,14 @@ export interface ImportBatch {
   id: number; source_kind: string; file_name: string; status: string; received_at: string;
   rows: { new: number; duplicate: number; ambiguous: number; rejected: number };
 }
+export interface ImportRow {
+  row_no: number; status: string; reason: string | null; date: string | null; type: string; asset: string | null;
+  quantity: M | null; price: M | null; net_cash_inr: M | null; raw: string | null;
+}
+export interface ImportDetail {
+  dataset: string; id: number; file_name: string; source_kind: string; status: string; new: number;
+  can_commit: boolean; blocking: string[]; warnings: string[]; rows: ImportRow[];
+}
 export interface Imports { dataset: string; items: ImportBatch[] }
 
 export interface Source {

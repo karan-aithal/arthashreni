@@ -32,6 +32,7 @@ ENDPOINTS = {
     "review": f"/review?as_of={AS_OF}",
     "transactions": "/transactions",
     "imports": "/imports",
+    "import-detail": "/imports/2",
     "sources-health": "/sources/health",
     "quarantine": "/quarantine",
     "plan": "/plan",

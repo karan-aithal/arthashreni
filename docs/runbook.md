@@ -81,6 +81,9 @@ Inbox layout: files that name their own account (CSV templates, CAS) go in `data
 exports do not, so put them in a sub-folder named after the account label (`inbox/KITE/tradebook.csv`). PDFs are listed
 but imported with `import file` because they need a password.
 
+In the web UI (ADR-0036): Transactions page, "Upload a statement". It previews a `.csv` or `.xlsx`; the ledger
+changes only when you press "Add … to the ledger".
+
 Fixing mistakes never edits history:
 
 ```bash

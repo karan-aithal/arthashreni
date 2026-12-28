@@ -1,10 +1,21 @@
+"use client";
+
+import { useState } from "react";
+import { ReviewImport, UploadStatement } from "@/components/ImportStatement";
 import { Num } from "@/components/M";
 import type { Imports, Transactions } from "@/lib/types";
 
-export function TransactionsView({ t, imports }: { t: Transactions; imports: Imports }) {
+export function TransactionsView({
+  t, imports, accounts = [], onChange = () => {},
+}: {
+  t: Transactions; imports: Imports; accounts?: string[]; onChange?: () => void;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
   return (
     <>
       <h1>Transactions and imports</h1>
+      <UploadStatement accounts={accounts} onPreview={(id) => { setOpen(id); onChange(); }} />
+      {open !== null && <ReviewImport key={open} id={open} onDone={onChange} />}
       <p>{t.dataset} dataset. The effective ledger view (corrections applied); showing {t.items.length} of {t.total}.</p>
       <div className="scroll"><table>
         <caption>Transactions</caption>
@@ -15,13 +26,13 @@ export function TransactionsView({ t, imports }: { t: Transactions; imports: Imp
         </tbody>
       </table></div>
       <h2>Imports</h2>
-      <p>Committing or rejecting an import stays in the CLI.</p>
       <div className="scroll"><table>
         <caption>Import batches</caption>
-        <thead><tr><th scope="col">#</th><th scope="col">File</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">New</th><th scope="col">Duplicate</th><th scope="col">Ambiguous</th><th scope="col">Rejected</th></tr></thead>
+        <thead><tr><th scope="col">#</th><th scope="col">File</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">New</th><th scope="col">Duplicate</th><th scope="col">Ambiguous</th><th scope="col">Rejected</th><th scope="col">Review</th></tr></thead>
         <tbody>{imports.items.map((b) => (
           <tr key={b.id}><td>{b.id}</td><th scope="row">{b.file_name}</th><td>{b.source_kind}</td><td>{b.status}</td>
-            <td>{b.rows.new}</td><td>{b.rows.duplicate}</td><td>{b.rows.ambiguous}</td><td>{b.rows.rejected}</td></tr>))}
+            <td>{b.rows.new}</td><td>{b.rows.duplicate}</td><td>{b.rows.ambiguous}</td><td>{b.rows.rejected}</td>
+            <td><button type="button" onClick={() => setOpen(b.id)}>Review import {b.id}</button></td></tr>))}
         </tbody>
       </table></div>
     </>
