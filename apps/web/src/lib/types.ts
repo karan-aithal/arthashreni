@@ -133,3 +133,11 @@ export interface Health {
   dataset: string; sources: Source[]; pending_quarantine: number; ledger_differences: number; blocks_monthly_review: boolean;
 }
 export type Quarantine = Record<string, unknown>[];
+
+export interface PolicyState {
+  dataset: string;
+  asset_classes: string[];
+  funds: { key: string; name: string }[];
+  context: Record<string, { value: unknown; certainty: string }>;
+  latest: { version: number; status: string; body: Record<string, unknown> } | null;
+}
