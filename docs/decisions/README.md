@@ -39,5 +39,5 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0032 | Approval workflow in the web UI: store a month, record decisions (Phase 9; amends 0028) | Accepted |
 | 0033 | Allocating new money when the portfolio is one asset class (option B: a band per fund) | Accepted |
 | 0034 | Personal context from a bank statement PDF: code reads, the investor confirms | Accepted |
-| 0035 | Expected SIP instalments and failure notifications | Proposed |
+| 0035 | Expected SIP instalments and failure notifications | Accepted |
 | 0036 | Statement upload in the web UI (amends 0028) | Accepted |

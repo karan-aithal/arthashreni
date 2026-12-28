@@ -1,6 +1,6 @@
 # ADR-0035: Expected SIP instalments and failure notifications
 
-Status: Proposed, 2026-12-28 (requested by the investor). Changes no Part A invariant. Outside the phase plan.
+Status: Accepted, 2026-12-28 (requested and accepted by the investor). Changes no Part A invariant. Outside the phase plan.
 
 ## Context
 SIP mandates were recorded (B1), but nothing said whether an instalment had reached the ledger. Quarantined items and failed fetches were visible only to someone who looked.
