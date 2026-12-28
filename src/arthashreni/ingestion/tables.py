@@ -37,7 +37,9 @@ def _raw_rows(path: Path) -> Iterable[Sequence[object]]:
     elif suffix == ".xlsx":
         wb = load_workbook(path, read_only=True, data_only=True)
         try:
-            yield from wb.worksheets[0].iter_rows(values_only=True)
+            sheet = wb.worksheets[0]
+            sheet.reset_dimensions()  # Zerodha Console declares its sheets as A1 only, which hides every row
+            yield from sheet.iter_rows(values_only=True)
         finally:
             wb.close()
     else:
