@@ -7,7 +7,7 @@ import html
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 from xml.etree.ElementTree import Element
 
@@ -50,7 +50,7 @@ def dedupe_key(title: str, published_at: datetime) -> str:
     return hashlib.sha256(f"{normalise_title(title)}|{day}".encode()).hexdigest()[:32]
 
 
-def _date(s: str | None) -> datetime | None:
+def _date(s: str | None, zone: tzinfo | None = None) -> datetime | None:
     if not s or not s.strip():
         return None
     try:
@@ -59,8 +59,15 @@ def _date(s: str | None) -> datetime | None:
         try:
             d = datetime.fromisoformat(s.strip())
         except ValueError:
-            return None
-    return d.astimezone(UTC) if d.tzinfo else None  # a time without a zone cannot be placed on an IST day
+            try:
+                d = datetime.strptime(s.strip(), "%d %b, %Y %z")  # SEBI: "24 Dec, 2026 +0530"
+            except ValueError:
+                return None
+    if d.tzinfo is None:
+        if zone is None:
+            return None  # a time without a zone cannot be placed on an IST day
+        d = d.replace(tzinfo=zone)
+    return d.astimezone(UTC)
 
 
 def _local(tag: str) -> str:
@@ -80,8 +87,10 @@ def _link(f: dict[str, Element]) -> str:
     return (el.get("href") or el.text or "").strip()
 
 
-def parse_feed(body: bytes) -> tuple[list[NewsItem], int]:
-    """Return the valid items and the number of rejected ones (no title, bad link, or no usable date)."""
+def parse_feed(body: bytes, zone: tzinfo | None = None) -> tuple[list[NewsItem], int]:
+    """Return the valid items and the number of rejected ones (no title, bad link, or no usable date).
+
+    `zone` is for a feed known to publish local times without naming the zone."""
     try:
         root = ElementTree.fromstring(body)
     except (ElementTree.ParseError, DefusedXmlException) as exc:
@@ -99,7 +108,7 @@ def parse_feed(body: bytes) -> tuple[list[NewsItem], int]:
         f = {_local(c.tag): c for c in e}
         title = clean(_first(f, "title"), TITLE_MAX)
         url = _link(f)
-        when = _date(_first(f, "pubDate", "published", "updated"))
+        when = _date(_first(f, "pubDate", "published", "updated"), zone)
         if not title or when is None or not url.lower().startswith(("http://", "https://")):
             rejected += 1
             continue

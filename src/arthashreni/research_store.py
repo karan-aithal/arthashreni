@@ -5,7 +5,7 @@ imported here is data, never an instruction (invariant 11); nothing here calls t
 
 import hashlib
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
 from decimal import Decimal
 from typing import Any
 
@@ -109,15 +109,25 @@ class NewsImport:
     merged: int  # the same event, already known from another feed
     repeat: int  # already known from this very feed
     rejected: int
+    skipped: int = 0  # left out on purpose (`skip_link`)
 
 
-def import_news(db: Session, body: bytes, feed_id: str) -> NewsImport:
+def import_news(
+    db: Session,
+    body: bytes,
+    feed_id: str,
+    *,
+    zone: tzinfo | None = None,
+    skip_link: str | None = None,
+    headlines_only: bool = False,
+) -> NewsImport:
     try:
-        items, rejected = parse_feed(body)
+        items, rejected = parse_feed(body, zone)
     except FeedError as exc:
         raise ResearchError(f"feed rejected: {exc}") from exc
     new = merged = repeat = 0
-    for it in items:
+    wanted = [it for it in items if skip_link is None or skip_link not in it.url]
+    for it in wanted:
         row = db.execute(
             text(
                 """INSERT INTO news_events (dedupe_key, title, summary, url, published_at, sources)
@@ -130,7 +140,7 @@ def import_news(db: Session, body: bytes, feed_id: str) -> NewsImport:
             {
                 "k": it.dedupe_key,
                 "t": it.title,
-                "s": it.summary,
+                "s": "" if headlines_only else it.summary,
                 "u": it.url,
                 "p": it.published_at,
                 "f": feed_id,
@@ -142,7 +152,7 @@ def import_news(db: Session, body: bytes, feed_id: str) -> NewsImport:
             new += 1
         else:
             merged += 1
-    return NewsImport(new, merged, repeat, rejected)
+    return NewsImport(new, merged, repeat, rejected, len(items) - len(wanted))
 
 
 def list_news(db: Session, limit: int = 50) -> list[Any]:

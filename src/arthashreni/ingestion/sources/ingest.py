@@ -17,6 +17,7 @@ from arthashreni.ingestion.sources.amfi import AmfiNav, AmfiNavHistory
 from arthashreni.ingestion.sources.contract import Adapter, Window
 from arthashreni.ingestion.sources.fx import Fbil, SbiTt
 from arthashreni.ingestion.sources.http import Http
+from arthashreni.ingestion.sources.news import FEEDS, run_feed
 from arthashreni.ingestion.sources.registry import SPECS, SourceSpec, sync_registry
 from arthashreni.ingestion.sources.runner import RunResult, record_call, run_adapter
 from arthashreni.ingestion.sources.sec import SecCompanyFacts
@@ -30,14 +31,15 @@ LOOKBACK_DAYS = {
     "fbil_ref": 14,
     "tiingo_eod": 10,
     "sec_companyfacts": 1100,
+    **dict.fromkeys(FEEDS, 0),
 }
-AUTOMATED = ("amfi_nav", "sbi_tt_archive", "fbil_ref", "tiingo_eod", "sec_companyfacts")
+AUTOMATED = ("amfi_nav", "sbi_tt_archive", "fbil_ref", "tiingo_eod", "sec_companyfacts", *FEEDS)
 
 
 @dataclass(frozen=True)
 class Plan:
     spec: SourceSpec
-    adapter: Adapter | None
+    adapter: Adapter | Http | None  # Http: a news feed, which yields headlines and no observations
     window: Window
     skip: str | None = None
 
@@ -106,7 +108,7 @@ def plan(
             )
 
         skip: str | None = None
-        adapter: Adapter | None = None
+        adapter: Adapter | Http | None = None
         if not reg[sid].enabled:
             skip = "disabled in the registry"
         elif spec.daily_quota and used.get(sid, 0) >= spec.daily_quota:
@@ -138,6 +140,8 @@ def plan(
                 skip = f"fetched {last.date()}; refreshed every {FUNDAMENTALS_EVERY_DAYS} days"
             else:
                 adapter = SecCompanyFacts(http({"User-Agent": ua}), targets["cik"])
+        elif sid in FEEDS:
+            adapter = http()
         out.append(Plan(spec, adapter, window, skip))
     return out
 
@@ -158,6 +162,9 @@ def run_daily(
     for p in plan(dataset, today, only=only, transport=transport, sleep=sleep, force=force, offline=offline):
         if p.adapter is None:
             results.append(RunResult(p.spec.id, "SKIPPED", detail=p.skip or ""))
+            continue
+        if isinstance(p.adapter, Http):
+            results.append(run_feed(dataset, p.spec.id, p.adapter, today, offline=offline))
             continue
         window = (windows or {}).get(p.spec.id, p.window)
         results.append(run_adapter(dataset, p.adapter, window, offline=offline))
