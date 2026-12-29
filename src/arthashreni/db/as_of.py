@@ -11,6 +11,7 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from arthashreni.core.classify import AT_COST_CLASSES
 from arthashreni.dq.calendars import Market
 from arthashreni.dq.checks import staleness
 from arthashreni.dq.measured import Measured, QualityStatus, missing, worst
@@ -94,6 +95,9 @@ def price_as_of(
     ).one_or_none()
     if asset is None:
         return missing(_stamp(valid_at), f"unknown asset {asset_id}")
+    if asset[0] in AT_COST_CLASSES:
+        note = "shown at the money paid in; interest is not included"
+        return Measured(Decimal(1), QualityStatus.ESTIMATED, _stamp(valid_at), ("ledger",), (note,))
     row = db.execute(
         text(
             """SELECT p.id, p.valid_at, p.close, p.quality_status, p.quality_notes, p.source_id, r.expected_delay_days

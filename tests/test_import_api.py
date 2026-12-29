@@ -115,7 +115,7 @@ def test_unusable_uploads_are_refused(client: TestClient, monkeypatch: pytest.Mo
         r = client.post("/imports/preview", params={"name": name, "account": account}, content=content)
         return r.status_code, r.json()["detail"]
 
-    assert send("cas.pdf", b"%PDF")[1].startswith("upload a .csv or .xlsx")
+    assert send("cas.pdf", b"%PDF")[1].startswith("upload a .csv, .xlsx or .xls")
     assert send("x.csv", b"") == (422, "the file is empty")
     assert "unrecognised" in send("x.csv", b"a,b\n1,2\n")[1]
     assert "could not read broken.xlsx" in send("broken.xlsx", b"not a workbook")[1]

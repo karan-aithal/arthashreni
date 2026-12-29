@@ -533,8 +533,8 @@ def _post_office_rows(rows: list[list[str]]) -> Statement:
     return Statement(tuple(reversed(out)), ())
 
 
-def read_post_office(content: bytes) -> Statement:
-    """The .xls the post office's internet banking gives for a savings account's mini statement."""
+def xls_cells(content: bytes) -> list[list[str]]:
+    """The filled cells of each non-empty row on the first sheet of an .xls file."""
     import os
 
     import xlrd
@@ -545,4 +545,9 @@ def read_post_office(content: bytes) -> Statement:
             cells = [[str(v).strip() for v in sheet.row_values(i)] for i in range(sheet.nrows)]
     except Exception as e:  # xlrd raises many kinds of error on a damaged file
         raise StatementError("this is not a readable .xls file") from e
-    return _post_office_rows([kept for row in cells if (kept := [c for c in row if c])])
+    return [kept for row in cells if (kept := [c for c in row if c])]
+
+
+def read_post_office(content: bytes) -> Statement:
+    """The .xls the post office's internet banking gives for a savings account's mini statement."""
+    return _post_office_rows(xls_cells(content))

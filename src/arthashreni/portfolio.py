@@ -49,6 +49,7 @@ from arthashreni.analytics.valuation import (
     value_position,
 )
 from arthashreni.analytics.xirr import xirr
+from arthashreni.core.classify import AT_COST_CLASSES
 from arthashreni.core.config import Dataset
 from arthashreni.db.as_of import FxRateType, price_as_of, price_series, valuation_fx_typed
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_add, m_sum, with_status
@@ -321,7 +322,8 @@ def build_report(
     held_assets = sorted(
         {h.position.asset.id: h.position.asset for h in holdings}.values(), key=lambda a: a.name
     )
-    stats, pairs, bench = _stats(db, dataset, held_assets, day, known_at)
+    priced = [a for a in held_assets if a.asset_class not in AT_COST_CLASSES]
+    stats, pairs, bench = _stats(db, dataset, priced, day, known_at)
     return PortfolioReport(
         dataset=dataset,
         as_of=day,

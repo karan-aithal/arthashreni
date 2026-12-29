@@ -59,8 +59,8 @@ def preview(
 ) -> UploadOut:
     """Parse an uploaded statement into a preview batch. The ledger is not touched."""
     file_name = Path(name.replace("\\", "/")).name  # the browser's name is a label, never a path
-    if Path(file_name).suffix.lower() not in {".csv", ".xlsx"}:
-        raise HTTPException(422, "upload a .csv or .xlsx file; a CAS PDF needs `arthashreni import file`")
+    if Path(file_name).suffix.lower() not in {".csv", ".xlsx", ".xls"}:
+        raise HTTPException(422, "upload a .csv, .xlsx or .xls file; a PDF needs `arthashreni import file`")
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / file_name
         path.write_bytes(body)
