@@ -91,3 +91,6 @@ class FakeResolver:
         if label not in self.accounts:
             raise ImportRowError(f"unknown account {label!r}")
         return self.accounts[label]
+
+    def usd_inr(self, day: date) -> tuple[Decimal, str]:
+        return D("90"), "FBIL_REF"

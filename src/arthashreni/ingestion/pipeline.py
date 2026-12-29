@@ -20,6 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from arthashreni.core.config import Dataset
+from arthashreni.db.as_of import valuation_fx_typed
 from arthashreni.ingestion import cas, console, csv_template, detect, indmoney, post_office
 from arthashreni.ingestion.common import (
     CORPORATE_ACTION,
@@ -47,6 +48,9 @@ from arthashreni.ledger.repository import (
 )
 from arthashreni.ledger.types import ActionType, CorporateAction, LedgerError, TxnRow, TxnType
 
+INDMONEY_LABEL = "INDmoney US stocks"
+MAX_RATE_AGE_DAYS = 5  # a long weekend; an older rate would be a guess
+
 
 class DbResolver:
     """Resolves asset references and account labels against the database, with caching."""
@@ -65,6 +69,14 @@ class DbResolver:
         if label not in self._accounts:
             raise ImportRowError(f"unknown account {label!r} (create it with `arthashreni account add`)")
         return self._accounts[label]
+
+    def usd_inr(self, day: date) -> tuple[Decimal, str]:
+        m, rate_type = valuation_fx_typed(self._db, day)
+        if m.value is None or m.as_of is None or (day - m.as_of.date()).days > MAX_RATE_AGE_DAYS:
+            raise ImportRowError(
+                f"no USD/INR rate stored for {day}: fetch or import the rates first, then upload again"
+            )
+        return m.value, rate_type
 
 
 @dataclass
@@ -101,6 +113,21 @@ def _register_rd(db: Session, dataset: Dataset, ref: str) -> None:
                   currency="INR", country="IN", ticker=ref)  # fmt: skip
     if ref not in account_ids(db):
         add_account(db, platform="OTHER", account_kind="BANK", label=ref, folio_or_ref_masked=f"X{ref[-4:]}")
+
+
+def _indmoney_account(db: Session, chosen: str | None) -> str | None:
+    """These reports come only from INDmoney, so no other account can be chosen for them by mistake. The
+    account is set up the first time. None: there are several, and the investor must name one."""
+    mine = [
+        str(r[0])
+        for r in db.execute(text("SELECT label FROM accounts WHERE platform = 'INDMONEY' ORDER BY label"))
+    ]
+    if not mine:
+        add_account(db, platform="INDMONEY", account_kind="BROKER", label=INDMONEY_LABEL, currency="USD")
+        return INDMONEY_LABEL
+    if chosen in mine:
+        return chosen
+    return mine[0] if len(mine) == 1 else None
 
 
 def _register_cas(db: Session, dataset: Dataset, data: CASData | NSDLCASData) -> None:
@@ -161,6 +188,10 @@ def _parse(
     if kind == detect.ZERODHA_HOLDINGS:
         assert as_of is not None
         return console.parse_holdings(path, resolver, account, as_of)
+    if kind == detect.INDMONEY_TRADES:
+        return indmoney.parse_trades(path, resolver, account)
+    if kind == detect.INDMONEY_HOLDINGS:
+        return indmoney.parse_holdings(path, resolver, account)
     return indmoney.parse_statement(path, resolver, account)
 
 
@@ -187,6 +218,10 @@ def preview_file(
     kind = detect.detect_format(path)
     if kind is None:
         return PreviewResult("NEEDS_INPUT", f"{path.name}: unrecognised file format")
+    if kind in (detect.INDMONEY_TRADES, detect.INDMONEY_HOLDINGS):
+        account = _indmoney_account(db, account)
+        if account is None:
+            return PreviewResult("NEEDS_INPUT", f"{path.name}: choose which INDmoney account with --account")
     if kind in detect.NEEDS_ACCOUNT and not account:
         return PreviewResult(
             "NEEDS_INPUT", f"{path.name}: choose the account with --account (file does not name one)"

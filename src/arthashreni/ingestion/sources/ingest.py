@@ -171,6 +171,16 @@ def run_daily(
     return results
 
 
+def backfill_fx(
+    dataset: Dataset, today: date, since: date, *, transport: httpx.BaseTransport | None = None
+) -> list[RunResult]:
+    """Past USD/INR reference rates, which older US trades are converted with (ADR-0050)."""
+    sid = Fbil.source_id
+    return run_daily(
+        dataset, today, only={sid}, transport=transport, force=True, windows={sid: Window(since, today)}
+    )
+
+
 def _history_start(dataset: Dataset) -> date | None:
     """The first day from which some fund in the ledger still lacks NAV history (None: no fund trades)."""
     with session_scope(dataset) as db:

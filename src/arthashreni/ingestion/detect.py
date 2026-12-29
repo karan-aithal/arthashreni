@@ -13,6 +13,8 @@ HOLDINGS = "CSV_HOLDINGS"
 ZERODHA_TRADEBOOK = "ZERODHA_TRADEBOOK"
 ZERODHA_HOLDINGS = "ZERODHA_HOLDINGS"
 INDMONEY = "INDMONEY"
+INDMONEY_TRADES = "INDMONEY_TRADES"
+INDMONEY_HOLDINGS = "INDMONEY_HOLDINGS"
 PO_RD = "PO_RD"
 
 # Needs an account chosen by the investor because the file itself does not name one.
@@ -21,6 +23,8 @@ NEEDS_ACCOUNT = {ZERODHA_TRADEBOOK, ZERODHA_HOLDINGS, INDMONEY}
 _SIGNATURES: list[tuple[str, set[str]]] = [
     (ZERODHA_TRADEBOOK, {"trade_type", "trade_id", "isin"}),
     (INDMONEY, {"usd_inr_rate", "amount_usd", "txn_type"}),
+    (INDMONEY_TRADES, {"trade_date", "ticker", "side", "amount", "commission", "status"}),
+    (INDMONEY_HOLDINGS, {"symbol", "as_of_date", "cost_price", "invested_value"}),
     (CORPORATE_ACTIONS, {"action_type", "ex_date", "ratio_from", "ratio_to"}),
     (TRANSACTIONS, {"asset_ref", "txn_type", "trade_date"}),
     (HOLDINGS, {"asset_ref", "as_of", "units"}),

@@ -13,7 +13,9 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // A deposit (ADR-0042) and a CAS (ADR-0046) name their own accounts; a broker file does not.
 const KINDS = {
   broker: { legend: "Investment statement", file: "File", button: "Preview", accept: ".csv,.xlsx",
-    about: "A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx." },
+    about: "A Zerodha Console tradebook (Coin funds: segment Mutual Funds), or a CSV template, as .csv or .xlsx." },
+  indmoney: { legend: "US stocks (INDmoney)", file: "INDmoney report", button: "Preview US stocks", accept: ".xlsx",
+    about: "The Trades Report or the Holdings Report from INDmoney, as .xlsx. Upload the Trades Report first, covering every year since you opened the account, then any splits, then the Holdings Report. The report has no rupee rate, so the cost in rupees uses the public reference rate of each trade day." },
   cas: { legend: "Mutual fund or demat statement (CAS)", file: "CAS file", button: "Preview CAS", accept: ".pdf",
     about: "The CAS PDF from CAMS or KFintech (choose the detailed one, with transactions), or from NSDL or CDSL (holdings only). The password is used for this one read and is not kept. New folios and funds are added from the file." },
   deposit: { legend: "Post office recurring deposit (RD)", file: "RD file", button: "Preview RD", accept: ".xls",

@@ -28,6 +28,8 @@ class NeedsReview(Exception):
 class Resolver(Protocol):
     def asset(self, ref: str) -> Asset: ...
     def account(self, label: str) -> int: ...
+    def usd_inr(self, day: date) -> tuple[Decimal, str]:
+        """The stored reference rate for a day and its rate type (ADR-0016)."""
 
 
 @dataclass

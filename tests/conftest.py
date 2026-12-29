@@ -83,6 +83,7 @@ def _release_database(name: str, old: dict[str, str | None]) -> None:
 # testing run them in parallel without workers recreating the same database under each other.
 NO_DB_MODULES = frozenset(
     {
+        "test_indmoney_reports",
         "test_xirr",
         "test_analytics",
         "test_analytics_exact",

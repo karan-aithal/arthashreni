@@ -1,19 +1,25 @@
-"""INDmoney US-stock statement parser.
+"""INDmoney US-stock reports.
 
-ASSUMED FORMAT: the real statement format is unconfirmed (V15 in docs/verify-register.md), so this
-parser is written against the sample layout below. Adjust the column map once a real, redacted
-statement is available. Columns: trade_date, symbol, exchange, txn_type, quantity, price_usd,
-fees_usd, tax_usd, amount_usd, usd_inr_rate, reference_id.
+`parse_trades` and `parse_holdings` read the real Trades and Holdings Reports (XLSX, layout of December 2026,
+ADR-0050). The Trades Report gives no rupee rate, so the stored reference rate of the trade day is used and
+named as such.
+
+`parse_statement` reads this project's own sample layout, kept for entries typed by hand. Its columns are in
+`SAMPLE_HEADER`.
 """
 
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from arthashreni.ingestion.build import build_txn
 from arthashreni.ingestion.common import (
+    STATEMENT_HOLDING,
     TRANSACTION,
     ImportRowError,
+    NeedsReview,
     ParsedFile,
     Resolver,
     make_row,
@@ -21,8 +27,9 @@ from arthashreni.ingestion.common import (
     parse_date,
     parse_decimal,
 )
-from arthashreni.ingestion.tables import read_table
-from arthashreni.ledger.types import CASH_SIGN, TxnType
+from arthashreni.ingestion.tables import read_labels, read_table
+from arthashreni.ledger.models import NewStatementHolding, NewTxn
+from arthashreni.ledger.types import CASH_SIGN, ZERO, TxnType, q8
 
 REQUIRED = {"trade_date", "txn_type", "usd_inr_rate", "amount_usd"}
 SAMPLE_HEADER = (
@@ -34,7 +41,7 @@ _MIC = {"NASDAQ": "XNAS", "NYSE": "XNYS", "XNAS": "XNAS", "XNYS": "XNYS"}
 
 def parse_statement(path: Path, resolver: Resolver, account: str) -> ParsedFile:
     out = ParsedFile("INDMONEY")
-    out.warnings.append("INDmoney statement format is ASSUMED (V15); verify against a real statement.")
+    out.warnings.append("This is the ASSUMED sample layout, not an INDmoney export: check every row.")
     for i, raw in enumerate(read_table(path, REQUIRED), start=1):
 
         def build(r: dict[str, str] = raw) -> tuple[tuple[object, ...], BaseModel]:
@@ -75,4 +82,109 @@ def parse_statement(path: Path, resolver: Resolver, account: str) -> ParsedFile:
             )
 
         out.rows.append(make_row(i, TRANSACTION, dict(raw), build))
+    return out
+
+
+# ---- the real reports ------------------------------------------------------------------------------------
+
+TRADES_REQUIRED = {"trade_date", "ticker", "side", "quantity", "price", "amount", "commission", "status"}
+HOLDINGS_REQUIRED = {"symbol", "quantity", "cost_price", "invested_value", "market_price"}
+_SIDES = {"BUY": TxnType.BUY, "SELL": TxnType.SELL}
+CENT = Decimal("0.01")
+
+
+def _totals_problems(path: Path, rows: list[dict[str, str]]) -> list[str]:
+    """The report prints its own totals. A file that does not add up to them is incomplete or changed."""
+    printed = read_labels(path, TRADES_REQUIRED)
+    problems = []
+
+    def check(label: str, found: Decimal) -> None:
+        stated = need_decimal(printed.get(label), label)
+        if abs(stated - found) > CENT:
+            problems.append(f"the report states {label} {stated}, its rows give {found}")
+
+    def total(column: str, side: str | None = None) -> Decimal:
+        return sum(
+            (
+                need_decimal(r[column], column)
+                for r in rows
+                if side is None or r["side"].strip().upper() == side
+            ),
+            ZERO,
+        )
+
+    check("total_trades", Decimal(len(rows)))
+    check("total_buy_amount", total("amount", "BUY"))
+    check("total_sell_amount", total("amount", "SELL"))
+    check("total_commission", total("commission"))
+    return problems
+
+
+def parse_trades(path: Path, resolver: Resolver, account: str) -> ParsedFile:
+    out = ParsedFile("INDMONEY")
+    # the disclaimer below the table fills only the first column
+    rows = [r for r in read_table(path, TRADES_REQUIRED) if r["ticker"] or r["side"]]
+    out.blocking += _totals_problems(path, rows)
+    out.warnings.append(
+        "The report has no rupee rate: cost in rupees uses the stored reference rate of each trade day, "
+        "not the rate your bank charged. Splits and dividends are not in this report."
+    )
+    for i, raw in enumerate(rows, start=1):
+
+        def build(r: dict[str, str] = raw) -> tuple[tuple[object, ...], BaseModel]:
+            if r["status"].strip().upper() != "FILLED":
+                raise NeedsReview(f"order status {r['status']!r}: only FILLED orders are read")
+            side = _SIDES.get(r["side"].strip().upper())
+            if side is None:
+                raise ImportRowError(f"unknown side {r['side']!r}")
+            quantity, price = need_decimal(r["quantity"], "quantity"), need_decimal(r["price"], "price")
+            amount = need_decimal(r["amount"], "amount")
+            if abs(quantity * price - amount) > CENT:
+                raise ImportRowError(f"quantity x price = {quantity * price:.4f}, the report says {amount}")
+            day = parse_date(r["trade_date"])
+            asset_ref = f"TICKER:{r['ticker'].strip().upper()}"
+            resolver.asset(asset_ref)  # an unknown stock is reported before a missing rate
+            rate, rate_type = resolver.usd_inr(day)
+            return build_txn(
+                resolver,
+                source_kind="INDMONEY",
+                source_document=path.name,
+                account=account,
+                asset_ref=asset_ref,
+                type_name=side,
+                trade_date=day,
+                quantity=q8(quantity),  # the ledger keeps 8 decimals, the report gives 9
+                price=price,
+                currency="USD",
+                fx_rate=rate,
+                fx_rate_type=rate_type,
+                fees=need_decimal(r["commission"], "commission"),
+            )
+
+        out.rows.append(make_row(i, TRANSACTION, dict(raw), build))
+    days = [r.candidate.trade_date for r in out.rows if isinstance(r.candidate, NewTxn)]
+    if days:
+        out.period_start, out.period_end = min(days), max(days)
+    return out
+
+
+def parse_holdings(path: Path, resolver: Resolver, account: str) -> ParsedFile:
+    """Units to reconcile the ledger with. The average cost is not imported: the ledger works out its own."""
+    out = ParsedFile("INDMONEY")
+    as_of: date = parse_date(read_labels(path, HOLDINGS_REQUIRED).get("as_of_date", ""))
+    out.period_end = as_of
+    rows = [r for r in read_table(path, HOLDINGS_REQUIRED) if r["quantity"]]
+    for i, raw in enumerate(rows, start=1):
+
+        def build(r: dict[str, str] = raw) -> tuple[tuple[object, ...], BaseModel]:
+            holding = NewStatementHolding(
+                account_id=resolver.account(account),
+                asset_id=resolver.asset(f"TICKER:{r['symbol'].strip().upper()}").id,
+                as_of=as_of,
+                units=q8(need_decimal(r["quantity"], "quantity")),
+                source_document=path.name,
+            )
+            return ("INDMONEY_HOLDINGS", account, holding.asset_id, as_of), holding
+
+        out.rows.append(make_row(i, STATEMENT_HOLDING, dict(raw), build))
     return out
