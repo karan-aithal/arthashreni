@@ -124,6 +124,22 @@ def _cell_date(cell: object) -> str | None:
     return m[0] if m else None
 
 
+def _summary(labels: list[object], below: list[list[object]]) -> tuple[str, str] | None:
+    """SBI ends its table with the balances before the first and after the last row, labels above values."""
+    at: dict[str, int] = {}
+    for i, label in enumerate(labels):
+        for word in ("brought forward", "closing balance"):
+            if str(label or "").strip().lower().startswith(word):
+                at[word] = i
+    if len(at) < 2:
+        return None
+    values = [_cell_amount(below[0][i]) if below and i < len(below[0]) else None for i in at.values()]
+    if None in values:
+        raise StatementError("the summary below the transactions has no opening or closing balance")
+    first, last = (f"{word} {value}" for word, value in zip(at, values, strict=True))
+    return first, last
+
+
 def _table_lines(rows: list[list[object]]) -> list[str]:
     """Rows of an export, written as the text lines the PDF reader gives, so one parser checks both."""
     for start, header in enumerate(rows):  # noqa: B007 - used after the break
@@ -138,8 +154,10 @@ def _table_lines(rows: list[list[object]]) -> list[str]:
         raise StatementError("no header row with date, description, amount and balance columns")
     day_at, text_at, balance_at = found["date"][0], found["text"][0], found["balance"][-1]
     amounts_at = [i for i in found["amount"] if i not in (day_at, text_at, balance_at)]
-    lines = []
-    for row in rows[start + 1 :]:
+    lines: list[str] = []
+    for n, row in enumerate(rows[start + 1 :], start + 1):
+        if summary := _summary(row, rows[n + 1 : n + 2]):
+            return [summary[0], *lines, summary[1]]
         cells = [*row, *[None] * (len(names) - len(row))]
         balance = _cell_amount(cells[balance_at])
         amounts = [a for i in amounts_at if (a := _cell_amount(cells[i])) is not None]
