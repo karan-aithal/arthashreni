@@ -1,12 +1,15 @@
 """Context and IPS setup over HTTP (ADR-0038): what is stored, what is refused, and that only an explicit
 approval makes an IPS count."""
 
+from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from arthashreni import spending
 from arthashreni.api.app import app
 from arthashreni.api.auth import hash_password
 from arthashreni.core.config import get_settings
@@ -99,6 +102,43 @@ def test_only_an_approval_with_a_note_makes_a_draft_count(client: TestClient) ->
     assert client.post(path, json={"note": "again"}).status_code == 409
     with session_scope("demo") as db:
         assert pstore.approved_ips(db) is not None
+
+
+def test_saved_statements_only_suggest_figures(client: TestClient) -> None:
+    def suggested() -> dict[str, Any]:
+        return {x["field"]: x for x in client.get("/policy").json()["from_spending"]}
+
+    def month(m: int, whole: bool, income: str, **totals: str) -> spending.Month:
+        out = {c: Decimal(v) for c, v in totals.items()}
+        first = date(2026, m, 1)
+        return spending.Month(
+            first, first, date(2026, m, 28), 9, whole, Decimal(income), out, {"salary": Decimal(income)}
+        )
+
+    client.post("/policy/context", json={"essential_expenses_inr": {"value": "25000"}})
+    with session_scope("demo") as db:
+        spending.save_months(db, "A", [month(8, False, "90000.00", rent="1.00")])
+    assert suggested() == {}  # no complete month, no figure
+    with session_scope("demo") as db:
+        full = month(9, True, "50000.00", rent="15000.00", uncategorised="5000.00", investment="3000.00")
+        spending.save_months(db, "A", [full, month(10, True, "52000.00", rent="16000.00")])
+        before = pstore.load_context(db)
+        approved = pstore.approved_ips(db)
+    assert approved is not None
+    income, spent = suggested()["take_home_income_inr"], suggested()["essential_expenses_inr"]
+    assert (income["found"]["value"], income["months"], income["unplaced"]) == ("51000.00", 2, None)
+    assert (spent["now"]["value"], spent["now"]["status"], spent["same"]) == ("25000", "ok", False)
+    assert (spent["found"]["value"], spent["unplaced"]["value"]) == ("18000.00", "2500.00")
+    months = approved[2].emergency_fund_min_months
+    assert Decimal(spent["fund_now"]["value"]) == 25000 * months
+    assert Decimal(spent["fund_then"]["value"]) == 18000 * months
+    with session_scope("demo") as db:
+        assert pstore.load_context(db) == before  # looking changes nothing
+    client.post(
+        "/policy/context", json={"essential_expenses_inr": {"value": "18000.00", "certainty": "ASSUMED"}}
+    )
+    spent = suggested()["essential_expenses_inr"]
+    assert spent["same"] and spent["now"]["status"] == "estimated"
 
 
 def test_every_write_needs_a_session_and_its_csrf_token(client: TestClient) -> None:

@@ -9,15 +9,19 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
+from arthashreni import spending
 from arthashreni.api.auth import RequireSession
+from arthashreni.api.serialize import jsonable
 from arthashreni.api.spending import BankStatement
 from arthashreni.core.classify import ASSET_CLASSES
 from arthashreni.core.config import PROJECT_ROOT, get_settings
 from arthashreni.db.session import session_scope
+from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_mul
 from arthashreni.ingestion import bank
 from arthashreni.policy import store as pstore
-from arthashreni.policy.context import FIELDS, Certainty
+from arthashreni.policy.context import FIELDS, Certainty, Context
 from arthashreni.policy.ips import IPS
 
 router = APIRouter(tags=["policy setup"])
@@ -44,6 +48,56 @@ def _value(name: str, value: Any) -> Any:
     return str(amount)
 
 
+CERTAINTY = {Certainty.KNOWN: QualityStatus.OK, Certainty.ASSUMED: QualityStatus.ESTIMATED}
+
+
+def _from_spending(db: Session, context: Context) -> list[dict[str, Any]]:
+    """What the saved statements say about two figures of the plan (ADR-0049). It changes nothing: a figure
+    counts only when the investor saves it with `/policy/context`."""
+    cards = frozenset(a.key for a in spending.load_accounts(db) if a.card)
+    o = spending.overview(spending.load_months(db), cards=cards)
+    approved = pstore.approved_ips(db)
+
+    def now(name: str) -> Measured[Decimal] | None:
+        c = context.get(name)
+        if c is None or c.value is None or c.certainty not in CERTAINTY:
+            return None
+        saved = pstore.saved_amount(db, name)
+        assert saved is not None  # the context has it
+        return Measured(saved[0], CERTAINTY[c.certainty], day_stamp(saved[1]), (f"context:{name}",))
+
+    def fund(expenses: Measured[Decimal] | None) -> Measured[Decimal] | None:
+        if approved is None or expenses is None:
+            return None
+        _, version, ips = approved
+        ok = QualityStatus.OK
+        return m_mul(
+            expenses, Measured(ips.emergency_fund_min_months, ok, expenses.as_of, (f"ips:v{version}",))
+        )
+
+    out = []
+    for name, found, months in (
+        ("take_home_income_inr", o.average_income, o.income_months),
+        ("essential_expenses_inr", o.average_spent, o.average_months),
+    ):
+        if found.value is None:
+            continue
+        saved, expenses = now(name), name == "essential_expenses_inr"
+        out.append(
+            {
+                "field": name,
+                "now": saved,
+                "found": found,
+                "months": months,
+                "same": saved is not None and saved.value == found.value,
+                "unplaced": spending.average_unplaced(o) if expenses else None,
+                "fund_now": fund(saved) if expenses else None,
+                "fund_then": fund(found) if expenses else None,
+            }
+        )
+    return out
+
+
 @router.get("/policy")
 def state(_: RequireSession) -> dict[str, Any]:
     dataset = get_settings().dataset
@@ -59,6 +113,7 @@ def state(_: RequireSession) -> dict[str, Any]:
         latest = db.execute(
             text("SELECT version, status, body FROM ips_versions ORDER BY version DESC LIMIT 1")
         ).one_or_none()
+        measured = jsonable(_from_spending(db, context))
     return {
         "dataset": dataset.upper(),
         "asset_classes": list(ASSET_CLASSES),
@@ -71,6 +126,7 @@ def state(_: RequireSession) -> dict[str, Any]:
             for name, c in context.items()
             if name in FIELDS
         },
+        "from_spending": measured,
         "latest": None
         if latest is None
         else {"version": latest.version, "status": latest.status, "body": latest.body},

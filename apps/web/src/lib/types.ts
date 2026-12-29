@@ -158,7 +158,12 @@ export interface SavingsPreview {
   months: { month: string; money_in: M; fixed_out: M; other_out: M; balance: M }[];
 }
 
+export interface FromSpending {
+  field: string; now: M | null; found: M; months: number; same: boolean;
+  unplaced: M | null; fund_now: M | null; fund_then: M | null;
+}
 export interface PolicyState {
+  from_spending: FromSpending[];
   dataset: string;
   asset_classes: string[];
   funds: { key: string; name: string }[];

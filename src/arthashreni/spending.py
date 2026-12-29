@@ -669,6 +669,16 @@ def overview(
     )
 
 
+def average_unplaced(o: Overview) -> Measured[Decimal]:
+    """How much of `average_spent` has no category yet."""
+    whole = [m for m in o.months if m.spent.status is QualityStatus.OK]
+    return _average(
+        [m.categories[UNPLACED] for m in whole if UNPLACED in m.categories],
+        o.average_spent.as_of,
+        "nothing without a category",
+    )
+
+
 def _average(figures: Sequence[Measured[Decimal]], as_of: datetime | None, none: str) -> Measured[Decimal]:
     if not figures:
         return missing(as_of, none)

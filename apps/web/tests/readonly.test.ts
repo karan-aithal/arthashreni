@@ -1,6 +1,6 @@
 // The UI writes in a few named places only: the login form, and lib/write.ts for the NAV history button
 // (ADR-0028), for storing a month and recording a decision (ADR-0032) and for statement imports (ADR-0036)
-// bank statement totals (ADR-0037) the personal context and IPS (ADR-0038) and routine changes (ADR-0041). Nothing places or changes a trade.
+// bank statement totals (ADR-0037) the personal context and IPS (ADR-0038, ADR-0049) and routine changes (ADR-0041). Nothing places or changes a trade.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,6 +23,7 @@ const ALLOWED: Record<string, string[]> = {
     "/policy/ips/draft",
     "/policy/ips/${version}/approve",
   ],
+  [join("src", "components", "RealFigures.tsx")]: ["/policy/context"],
   [join("src", "components", "EmergencyFund.tsx")]: ["/emergency-fund/from-statement?${query}", "/policy/context"],
   [join("src", "components", "PlanEdit.tsx")]: ["/budget", "/sips", "/sips/${id}/confirm", "/sips/${id}/end", "/reserves", "/reserves/${id}/entries"],
   [join("src", "components", "DataFixes.tsx")]: ["/sources/ingest", "/reconciliations/${id}/accept", "/quarantine/${id}/resolve"],
