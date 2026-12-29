@@ -115,6 +115,7 @@ def test_no_rupee_is_lost_or_counted_twice(raw: list[tuple[date, str, int]], lab
     assert sum((m.money_out for m in months), D(0)) == out
     assert sum((spending.spent(m) + spending.not_spent(m) for m in months), D(0)) == out
     assert sum((m.money_in for m in months), D(0)) == sum((r.amount for r in rows if r.amount > 0), D(0))
+    assert all(m.unsorted >= 0 and m.unsorted + sum(m.income.values(), D(0)) == m.money_in for m in months)
     assert sum(m.rows for m in months) == len(rows)
 
 
@@ -145,6 +146,55 @@ def test_the_overview_adds_accounts_and_averages_only_complete_months() -> None:
     assert [m.month.month for m in spending.overview(stored, limit=1).months] == [4]
     empty = spending.overview([])
     assert empty.months == () and empty.average_spent.status is QualityStatus.MISSING
+
+
+def test_money_in_is_sorted_by_label_then_word() -> None:
+    def kind(description: str, **payers: str) -> str:
+        row = bank.Row(date(2026, 10, 1), description, D("1.00"), D("9.00"))
+        return spending.kind_in(row, {"ME": "own_transfer", "SHOP": "food"}, payers)
+
+    assert kind("CMS/ DEMO SALARY FOR OCT 26/DEMO LIMITED") == "salary"
+    assert kind("123:Int.Pd:30-06-2026 to 29-09-2026") == kind("INTEREST CREDIT") == "interest"
+    assert kind("NEFT CR-HDFC0000001-ME-X") == "own_transfer"  # the label of money out holds here too
+    assert kind("REV-IMPS-1-ME-X") == "refund"  # a transfer that came back is not a new one
+    assert kind("UPI-SHOP-a@bank") == kind("UPI-FRIEND-a@bank") == "uncategorised"
+    assert kind("UPI-FRIEND-a@bank", FRIEND="refund") == "refund"
+    assert kind("REV-ME-X", ME="other_income") == "other_income"
+
+
+def test_the_savings_rate_needs_complete_months_and_known_income() -> None:
+    def m(
+        n: int, income: dict[str, Decimal], money_in: str = "1000.00", whole: bool = True
+    ) -> spending.Month:
+        return spending.Month(
+            date(2026, n, 1), date(2026, n, 1), date(2026, n, 28), 5, whole, D(money_in),
+            {"rent": D("300.00"), "investment": D("500.00")}, income,
+        )  # fmt: skip
+
+    months = [
+        m(1, {"salary": D("990.00"), "interest": D("10.00")}),
+        m(2, {"salary": D("500.00"), "own_transfer": D("400.00"), "refund": D("50.00")}),  # 50 unsorted
+        m(3, {"salary": D("1000.00")}, whole=False),
+        m(4, {}),  # saved before money in was sorted
+    ]
+    o = spending.overview([spending.Stored(i, "A", x) for i, x in enumerate(months)])
+    april, march, february, january = o.months
+    assert (january.income.value, january.saved.value) == (D("1000.00"), D("700.00"))  # investments are saved
+    assert (january.savings_rate.value, january.savings_rate.status) == (D("0.7000"), QualityStatus.OK)
+    assert (february.income.value, february.unsorted.value) == (D("500.00"), D("50.00"))
+    assert (february.savings_rate.value, february.savings_rate.status) == (
+        D("0.4000"),
+        QualityStatus.ESTIMATED,
+    )
+    assert february.savings_rate.notes == ("50.00 INR of money in is not sorted",)
+    assert march.savings_rate.value is None and "complete statement" in march.savings_rate.notes[0]
+    assert (
+        april.savings_rate.value is None and "read the bank statements again" in april.savings_rate.notes[0]
+    )
+    assert (o.average_income.value, o.savings_rate.value, o.income_months) == (D("750.00"), D("0.6000"), 2)
+    assert o.average_months == 3 and o.savings_rate.status is QualityStatus.ESTIMATED
+    overspent = spending.overview([spending.Stored(1, "A", m(1, {"interest": D("100.00")}))])
+    assert overspent.savings_rate.value == D("-2.0000")
 
 
 # ---- database and HTTP -----------------------------------------------------------------------------------
@@ -192,6 +242,23 @@ def test_preview_label_save_and_read_again(client: TestClient) -> None:
     again = client.get("/spending").json()
     assert again["months"][1]["categories"]["other"]["value"] == "500.25"
     assert again["average_spent"]["value"] == "15500.00"
+    # a payer's label makes money in count as income, and the months can then be saved again
+    read = send(client, "preview", both).json()
+    assert [m["income"]["status"] for m in read["months"] if m["unsorted"]["value"] == "50000.00"] == [
+        "estimated"
+    ]
+    [payer] = read["payers"]
+    assert (payer["payee"], payer["category"], payer["total"]["value"]) == (
+        "DEMOCORP",
+        "uncategorised",
+        "50000.00",
+    )
+    assert again["months"][1]["savings_rate"]["value"] is None
+    assert client.post("/spending/labels", json={"payers": {"DEMOCORP": "salary"}}).json() == {"saved": 1}
+    assert send(client, "save", both).json() == {"saved": 1, "skipped": 1}
+    october = client.get("/spending").json()["months"][1]
+    assert (october["income"]["value"], october["saved"]["value"]) == ("50000.00", "34499.75")
+    assert (october["savings_rate"]["value"], october["savings_rate"]["status"]) == ("0.6900", "ok")
     unchanged = send(client, "preview", both).json()["months"]
     assert [m["skipped"] for m in unchanged] == ["already saved, and nothing has changed"] * 2
     # another bank's fuller statement, sent under this account, adds up to less
@@ -210,12 +277,12 @@ def test_no_statement_row_is_stored_and_months_cannot_be_changed(client: TestCli
         columns = db.execute(
             text(
                 "SELECT table_name, column_name FROM information_schema.columns "
-                "WHERE table_schema = 'demo' AND table_name IN ('spend_months', 'spend_totals')"
+                "WHERE table_schema = 'demo' AND table_name IN ('spend_months', 'spend_totals', 'spend_income')"
             )
         ).all()
         assert not {c.column_name for c in columns} & {"description", "narration", "payee", "password"}
         assert db.execute(text("SELECT count(*) FROM raw_payloads")).scalar_one() == 0
-    for table in ("spend_months", "spend_totals", "spend_payees"):
+    for table in ("spend_months", "spend_totals", "spend_payees", "spend_income", "spend_payers"):
         with pytest.raises(DBAPIError), session_scope("demo") as db:
             db.execute(text(f"DELETE FROM {table}"))  # noqa: S608
 
@@ -226,6 +293,8 @@ def test_bad_input_is_refused(client: TestClient, monkeypatch: pytest.MonkeyPatc
     assert "could not read" in send(client, "preview", b"zip", name="s.xlsx").json()["detail"]
     assert "too few rows" in send(client, "preview", csv(OCT[0], opening=None)).json()["detail"]
     assert send(client, "save", csv(*OCT), account=" ").status_code == 422
+    for payers in ({"A": "rent"}, {"": "salary"}):
+        assert client.post("/spending/labels", json={"payers": payers}).status_code == 422
     for labels in ({"A": "nonsense"}, {"": "rent"}):
         assert client.post("/spending/labels", json={"labels": labels}).status_code == 422
     seen: list[str | None] = []

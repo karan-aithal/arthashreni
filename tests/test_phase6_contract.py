@@ -62,7 +62,14 @@ def _add_spending() -> None:
         for m, whole in ((10, False), (11, True)):
             totals = {"rent": Decimal("15000.00"), "food": Decimal(m * 100), "investment": Decimal("3000.50")}
             month = spending.Month(
-                date(2026, m, 1), date(2026, m, 2), date(2026, m, 28), 9, whole, Decimal("50000.00"), totals
+                date(2026, m, 1),
+                date(2026, m, 2),
+                date(2026, m, 28),
+                9,
+                whole,
+                Decimal("50000.00"),
+                totals,
+                {"salary": Decimal("48000.00")} if whole else {},
             )
             spending.save_months(db, "Demo Bank", [month])
 

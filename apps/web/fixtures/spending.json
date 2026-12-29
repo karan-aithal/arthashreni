@@ -6,6 +6,17 @@
       "name": "Demo Bank"
     }
   ],
+  "average_income": {
+    "as_of": "2026-11-28T00:00:00+00:00",
+    "notes": [
+      "2000.00 INR of money in is not sorted"
+    ],
+    "sources": [
+      "statement_month:2"
+    ],
+    "status": "estimated",
+    "value": "48000.00"
+  },
   "average_months": 1,
   "average_spent": {
     "as_of": "2026-11-28T00:00:00+00:00",
@@ -42,6 +53,15 @@
     "uncategorised"
   ],
   "dataset": "DEMO",
+  "income_months": 1,
+  "kinds": [
+    "salary",
+    "interest",
+    "other_income",
+    "refund",
+    "own_transfer",
+    "uncategorised"
+  ],
   "months": [
     {
       "accounts": [
@@ -76,6 +96,17 @@
           "value": "15000.00"
         }
       },
+      "income": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [
+          "2000.00 INR of money in is not sorted"
+        ],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "estimated",
+        "value": "48000.00"
+      },
       "money_in": {
         "as_of": "2026-11-28T00:00:00+00:00",
         "notes": [],
@@ -95,6 +126,28 @@
         "status": "ok",
         "value": "3000.50"
       },
+      "saved": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [
+          "2000.00 INR of money in is not sorted"
+        ],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "estimated",
+        "value": "31900.00"
+      },
+      "savings_rate": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [
+          "2000.00 INR of money in is not sorted"
+        ],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "estimated",
+        "value": "0.6646"
+      },
       "spent": {
         "as_of": "2026-11-28T00:00:00+00:00",
         "notes": [],
@@ -103,6 +156,15 @@
         ],
         "status": "ok",
         "value": "16100.00"
+      },
+      "unsorted": {
+        "as_of": "2026-11-28T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "statement_month:2"
+        ],
+        "status": "ok",
+        "value": "2000.00"
       },
       "without": []
     },
@@ -145,6 +207,18 @@
           "value": "15000.00"
         }
       },
+      "income": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "the statement may not cover the whole month",
+          "50000.00 INR of money in is not sorted"
+        ],
+        "sources": [
+          "statement_month:1"
+        ],
+        "status": "estimated",
+        "value": "0.00"
+      },
       "money_in": {
         "as_of": "2026-10-28T00:00:00+00:00",
         "notes": [
@@ -168,6 +242,24 @@
         "status": "estimated",
         "value": "3000.50"
       },
+      "saved": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "needs a complete statement of every account"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "savings_rate": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "needs a complete statement of every account"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
       "spent": {
         "as_of": "2026-10-28T00:00:00+00:00",
         "notes": [
@@ -179,7 +271,29 @@
         "status": "estimated",
         "value": "16000.00"
       },
+      "unsorted": {
+        "as_of": "2026-10-28T00:00:00+00:00",
+        "notes": [
+          "the statement may not cover the whole month"
+        ],
+        "sources": [
+          "statement_month:1"
+        ],
+        "status": "estimated",
+        "value": "50000.00"
+      },
       "without": []
     }
-  ]
+  ],
+  "savings_rate": {
+    "as_of": "2026-11-28T00:00:00+00:00",
+    "notes": [
+      "2000.00 INR of money in is not sorted"
+    ],
+    "sources": [
+      "statement_month:2"
+    ],
+    "status": "estimated",
+    "value": "0.6646"
+  }
 }

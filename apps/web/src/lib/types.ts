@@ -114,16 +114,18 @@ export interface ImportDetail {
 }
 export interface SpendMonth {
   month: string; accounts: string[]; without: string[]; money_in: M; spent: M; not_spent: M; categories: Record<string, M>;
+  income: M; unsorted: M; saved: M; savings_rate: M;
 }
 export interface SpendAccount { key: string; name: string; card: boolean }
 export interface Spending {
-  dataset: string; accounts: SpendAccount[]; choices: string[]; categories: string[]; months: SpendMonth[];
-  average_spent: M; average_months: number;
+  dataset: string; accounts: SpendAccount[]; choices: string[]; kinds: string[]; categories: string[]; months: SpendMonth[];
+  average_spent: M; average_months: number; average_income: M; savings_rate: M; income_months: number;
 }
+export interface SpendPerson { payee: string; category: string; payments: number; total: M }
 export interface SpendPreview {
   account: string; rows: number; notes: string[];
-  months: { month: string; first_day: string; last_day: string; rows: number; skipped: string | null; replaces: boolean; money_in: M; spent: M; not_spent: M; uncategorised: M }[];
-  payees: { payee: string; category: string; payments: number; total: M }[];
+  months: { month: string; first_day: string; last_day: string; rows: number; skipped: string | null; replaces: boolean; money_in: M; spent: M; not_spent: M; uncategorised: M; income: M; unsorted: M }[];
+  payees: SpendPerson[]; payers: SpendPerson[];
 }
 export interface Imports { dataset: string; items: ImportBatch[] }
 

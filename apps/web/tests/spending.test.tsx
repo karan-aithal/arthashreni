@@ -12,9 +12,10 @@ const m = (value: string) => ({ value, status: "ok" as const, as_of: "2026-11-28
 const preview: SpendPreview = {
   account: "Bank", rows: 6, notes: [],
   months: [
-    { month: "2026-10-01", first_day: "2026-10-01", last_day: "2026-10-30", rows: 4, skipped: "already saved", replaces: true, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
-    { month: "2026-11-01", first_day: "2026-11-02", last_day: "2026-11-29", rows: 2, skipped: null, replaces: true, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
+    { month: "2026-10-01", first_day: "2026-10-01", last_day: "2026-10-30", rows: 4, skipped: "already saved", replaces: true, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00"), income: m("5.00"), unsorted: m("0.00") },
+    { month: "2026-11-01", first_day: "2026-11-02", last_day: "2026-11-29", rows: 2, skipped: null, replaces: true, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00"), income: m("5.00"), unsorted: m("0.00") },
   ],
+  payers: [{ payee: "EMPLOYER", category: "uncategorised", payments: 1, total: m("50000.00") }],
   payees: [
     { payee: "LANDLORD", category: "uncategorised", payments: 2, total: m("30000.00") },
     { payee: "SHOP", category: "mixed", payments: 2, total: m("9.00") },
@@ -45,7 +46,7 @@ function read(password = "") {
 
 it("previews, remembers a payee, then saves; the password never goes in the address", async () => {
   const onSaved = vi.fn();
-  const { container } = render(<main><SpendingView s={S}><BankStatement accounts={BANKS} choices={S.choices} onSaved={onSaved} /></SpendingView></main>);
+  const { container } = render(<main><SpendingView s={S}><BankStatement accounts={BANKS} choices={S.choices} kinds={S.kinds} onSaved={onSaved} /></SpendingView></main>);
   read("pé s");
   const save = await screen.findByRole("button", { name: "Save 1 month(s)" });
   expect(sent[0].url).toBe("/api/spending/preview?name=acct+statement.pdf&account=HDFC");
@@ -55,10 +56,11 @@ it("previews, remembers a payee, then saves; the password never goes in the addr
   expect((await axe(container)).violations).toEqual([]);
 
   fireEvent.change(screen.getByLabelText("Category of LANDLORD"), { target: { value: "rent" } });
+  fireEvent.change(screen.getByLabelText("Kind of EMPLOYER"), { target: { value: "salary" } });
   expect(save).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Remember 1 changed payee(s)" }));
-  await screen.findByText(/Remembered 1 payee/);
-  expect(sent[1].init.body).toBe(JSON.stringify({ labels: { LANDLORD: "rent" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Remember 2 changed name(s)" }));
+  await screen.findByText(/Remembered 1 name/);
+  expect(sent[1].init.body).toBe(JSON.stringify({ labels: { LANDLORD: "rent" }, payers: { EMPLOYER: "salary" } }));
   expect(sent[2].url).toContain("/spending/preview");
 
   fireEvent.click(screen.getByRole("button", { name: "Save 1 month(s)" }));
@@ -69,7 +71,7 @@ it("previews, remembers a payee, then saves; the password never goes in the addr
 });
 
 it("drops the preview when the account changes, and says why a file was refused", async () => {
-  render(<BankStatement accounts={BANKS} choices={S.choices} onSaved={() => {}} />);
+  render(<BankStatement accounts={BANKS} choices={S.choices} kinds={S.kinds} onSaved={() => {}} />);
   read();
   await screen.findByText("Check before saving");
   fireEvent.change(screen.getByLabelText("Bank account"), { target: { value: "Old" } });
@@ -87,7 +89,7 @@ it("shows an empty state and readable category names", () => {
 
 it("keeps banks and cards apart, and adds or renames one", async () => {
   const onSaved = vi.fn();
-  const { container, rerender } = render(<main><BankStatement card accounts={BANKS} choices={S.choices} onSaved={onSaved} /></main>);
+  const { container, rerender } = render(<main><BankStatement card accounts={BANKS} choices={S.choices} kinds={S.kinds} onSaved={onSaved} /></main>);
   const names = () => [...screen.getByLabelText<HTMLSelectElement>("Credit card").options].map((o) => o.text);
   expect(names()).toEqual(["BPCL SBI Card", "Add a new card…"]);
   expect((await axe(container)).violations).toEqual([]);
@@ -99,7 +101,7 @@ it("keeps banks and cards apart, and adds or renames one", async () => {
   await screen.findByText(/Added HDFC Card/);
   expect(sent[0].init.body).toBe(JSON.stringify({ name: "HDFC Card", card: true }));
   expect(onSaved).toHaveBeenCalledTimes(1);
-  rerender(<main><BankStatement card accounts={[...BANKS, { key: "HDFC Card", name: "HDFC Card", card: true }]} choices={S.choices} onSaved={onSaved} /></main>);
+  rerender(<main><BankStatement card accounts={[...BANKS, { key: "HDFC Card", name: "HDFC Card", card: true }]} choices={S.choices} kinds={S.kinds} onSaved={onSaved} /></main>);
   expect(screen.getByLabelText("Credit card")).toHaveValue("HDFC Card");
 
   fireEvent.change(screen.getByLabelText(/^New name for this card/), { target: { value: "HDFC Regalia" } });
