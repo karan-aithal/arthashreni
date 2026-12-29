@@ -5,7 +5,7 @@ export function PlanView({ p }: { p: Plan }) {
   return (
     <>
       <h1>Plan</h1>
-      <p>{p.dataset} dataset. What the monthly review works from. Set your figures and policy under Set up, below.</p>
+      <p>{p.dataset} dataset. What the monthly review works from. Change any of it in the forms below.</p>
 
       <h2>Monthly budget</h2>
       {p.budgets.length === 0 ? <p>No budget is set.</p> : (

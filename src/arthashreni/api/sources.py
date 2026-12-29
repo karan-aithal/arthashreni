@@ -1,7 +1,6 @@
 """Source health, the quarantine queue and the AMFI history fetch.
 
-The fetch is the one write the web UI can ask for (ADR-0028). Resolving quarantined items stays in the CLI:
-it needs a reason.
+Fetching now and resolving quarantined items are in api/manage.py (ADR-0041).
 """
 
 import threading

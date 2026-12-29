@@ -45,3 +45,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0038 | Personal context and IPS setup in the web UI (amends 0028) | Accepted |
 | 0039 | Daily headlines from official news feeds (amends 0030) | Accepted |
 | 0040 | Explanation by the local model after the monthly draft (extends 0031) | Accepted |
+| 0041 | Routine changes and the emergency fund in the web UI (amends 0028) | Accepted |

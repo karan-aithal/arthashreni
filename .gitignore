@@ -15,6 +15,7 @@ data/*
 *.pdf
 *.xlsx
 *.xls
+!tests/fixtures/post_office_mini.xls
 # Synthetic test fixtures are allowed (never real statements)
 !tests/fixtures/**
 

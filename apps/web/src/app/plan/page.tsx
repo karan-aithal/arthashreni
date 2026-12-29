@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { Load } from "@/components/Load";
+import { EmergencyFund } from "@/components/EmergencyFund";
+import { PlanEdit } from "@/components/PlanEdit";
 import { PolicySetup } from "@/components/PolicySetup";
 import { useApi } from "@/lib/api";
-import type { Plan, PolicyState } from "@/lib/types";
+import type { Manage, Plan, PolicyState } from "@/lib/types";
 import { PlanView } from "@/views/Plan";
 
 export default function Page() {
@@ -12,9 +14,12 @@ export default function Page() {
   const saved = () => setVersion((v) => v + 1);
   const plan = useApi<Plan>("/plan", version);
   const policy = useApi<PolicyState>("/policy", version);
+  const manage = useApi<Manage>("/manage", version);
   return (
     <>
       <Load r={plan}>{(p) => <PlanView p={p} />}</Load>
+      <EmergencyFund onSaved={saved} />
+      <Load r={manage}>{(m) => <PlanEdit m={m} onSaved={saved} />}</Load>
       <Load r={policy}>{(s) => <PolicySetup s={s} onSaved={saved} />}</Load>
     </>
   );

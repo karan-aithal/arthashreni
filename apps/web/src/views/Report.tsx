@@ -77,7 +77,7 @@ export function ReportView({ review, evidence, onChange = () => {} }: { review: 
       {review.blockers.length > 0 && (
         <div className="banner bad" role="note">
           <strong>These hold back new money this month. How to fix each one:</strong>
-          <ul>{review.blockers.map((b) => <li key={b.what}>{b.what}: <code>{b.fix}</code></li>)}</ul>
+          <ul>{review.blockers.map((b) => <li key={b.what}>{b.what}: {b.page ? <a href={b.page}>{b.page === "/plan" ? "enter it on the Plan page" : "fix it on the Data quality page"}</a> : <code>{b.fix}</code>}</li>)}</ul>
         </div>
       )}
       {review.blockers.length === 0 && r.missing.length > 0 && <div className="banner" role="note"><strong>Missing for a personalised plan:</strong><ul>{r.missing.map((x) => <li key={x}>{x}</li>)}</ul></div>}
