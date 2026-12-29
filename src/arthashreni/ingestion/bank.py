@@ -159,9 +159,14 @@ def _table_lines(rows: list[list[object]]) -> list[str]:
         if summary := _summary(row, rows[n + 1 : n + 2]):
             return [summary[0], *lines, summary[1]]
         cells = [*row, *[None] * (len(names) - len(row))]
-        balance = _cell_amount(cells[balance_at])
-        amounts = [a for i in amounts_at if (a := _cell_amount(cells[i])) is not None]
         day = _cell_date(cells[day_at])
+        try:
+            balance = _cell_amount(cells[balance_at])
+            amounts = [a for i in amounts_at if (a := _cell_amount(cells[i])) is not None and Decimal(a)]
+        except StatementError:
+            if day is None:  # neither a date nor amounts: another table below the transactions (ICICI)
+                continue
+            raise
         if day is None:
             # an empty date cell is a total or footer; a date we cannot read on a row with money is a
             # transaction we would silently lose, so the whole import is refused instead

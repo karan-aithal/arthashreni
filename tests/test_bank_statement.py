@@ -227,6 +227,30 @@ def test_sbi_summary_below_the_rows_gives_both_balances(tmp_path: Path) -> None:
             read(*wrong)
 
 
+def test_icici_export_with_zeros_and_other_tables_around_the_rows(tmp_path: Path) -> None:
+    def read(second: str) -> bank.Statement:
+        path = tmp_path / "icici.CSV"
+        path.write_text(
+            "ACCOUNT TYPE,A/C. BALANCE (I), FIXED DEPOSITS (LINKED) BAL. (II), TOTAL BALANCE (I+II), NOMINATION\n"
+            "Savings A/c XXXXXXXX0001,1410.00,0.00,1410.00,Not Registered\n\n"
+            "DATE,MODE,PARTICULARS,DEPOSITS,WITHDRAWALS,BALANCE\n"
+            "01-09-2026,,B/F,0,0,1000.00\n"
+            "02-09-2026,,UPI/SHOP/a@b/Paid via C,0,90,910.00\n"
+            f"{second}\n\n"
+            "REWARD POINTS SUMMARY\n"
+            "SAVINGS ACCOUNT NUMBER,LINKED PAYBACK NUMBER,My Savings REWARD, DEBIT CARD,POINTS BALANCE*\n\n"
+            "ACCOUNT TYPE, ACCOUNT NUMBER, MICR CODE, IFS CODE, NAME OF NOMINEE*, NAME OF MANDATE HOLDER\n"
+            "Savings,XXXXXXXX0001,000000000,TEST0000001,-,\n"
+        )
+        return bank.parse(bank.read_lines(path))
+
+    good = read("30-09-2026,CMS TRANSACTION,CMS/ SALARY,500,0,1410.00")
+    assert [r.amount for r in good.rows] == [D("-90.00"), D("500.00")]
+    for wrong in ("30-09-2026,,CMS/ SALARY,five,0,1410.00", "30-09-2026,,CMS/ SALARY,500,0,1400.00"):
+        with pytest.raises(bank.StatementError):
+            read(wrong)
+
+
 def test_confirmed_payees_are_placed_and_not_asked_again(tmp_path: Path) -> None:
     statement = bank.parse(["Opening Balance 1,000.00", "01/06/2026 UPI-LAND LORD-a@bank 400.00 600.00"])
     rules = bank.load_rules(Path("no-such-file"))
