@@ -76,7 +76,7 @@ export function ReportView({ review, evidence, onChange = () => {} }: { review: 
       </dl>
       {review.blockers.length > 0 && (
         <div className="banner bad" role="note">
-          <strong>These hold back new money this month. Run each command in a terminal:</strong>
+          <strong>These hold back new money this month. How to fix each one:</strong>
           <ul>{review.blockers.map((b) => <li key={b.what}>{b.what}: <code>{b.fix}</code></li>)}</ul>
         </div>
       )}

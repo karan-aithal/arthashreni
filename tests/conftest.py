@@ -24,6 +24,7 @@ os.environ.setdefault("ARTHA_NOTIFY", "off")  # tests never pop up real desktop 
 os.environ.setdefault("ARTHA_CONSENTED_SOURCES", "")  # nor inherit the sources consented to in .env
 os.environ.setdefault("ARTHA_LLM_START_COMMAND", "")  # nor start the model server of this machine
 os.environ.setdefault("ARTHA_LLM_URL", "http://127.0.0.1:9/v1")  # nor talk to one that is running
+os.environ.setdefault("ARTHA_INGEST_TIME", "20:00")  # nor use the fetch time set in .env
 URL_VARS = ("ARTHA_DB_OWNER_URL", "ARTHA_DB_DEMO_URL", "ARTHA_DB_REAL_URL")
 
 
