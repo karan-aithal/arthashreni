@@ -71,6 +71,7 @@ class MonthlyReview:
     risk: RiskRun
     report: PortfolioReport
     ips_row_id: int | None
+    no_fees: tuple[tuple[str, str], ...] = ()  # held (platform, asset class) pairs with no cost schedule
 
 
 def _cross_checked(db: Session, asset_id: int, day: date) -> bool:
@@ -288,15 +289,18 @@ def monthly_review(
         if risk.level.missing
         else ()
     )
+    holdings = tuple(_holdings(db, report, risk, failed))
+    costs = load_costs(_costs_path(dataset))
+    no_fees = tuple(sorted({(h.platform, h.asset_class) for h in holdings} - costs.keys()))
     rec = decide(
         DecisionInput(
             period=period, today=today, dataset=dataset.upper(), opening_budget_inr=budget[1],
             sip_lines=tuple(sip_lines(pstore.load_mandates(db), period)),
-            holdings=tuple(_holdings(db, report, risk, failed)),
+            holdings=holdings,
             reconciliation_clean=not open_differences(db), confidence=risk.confidence.level,
             confidence_reasons=risk.confidence.reasons, risk_level=risk.level.level,
             ips=None if ips is None else ips[2], ips_version=None if ips is None else ips[1], context=ctx,
-            costs=load_costs(_costs_path(dataset)),
+            costs=costs,
             cash_reserve=None if cash is None else Reserve(cash.id, cash.name, cash.available_inr),
             ipo_reserve=None if ipo is None else Reserve(ipo.id, ipo.name, ipo.available_inr),
             history=_history(db, period), reserve_use=reserve_use, scenarios=scenarios,
@@ -304,7 +308,7 @@ def monthly_review(
             risk_notes=notes,
         )
     )  # fmt: skip
-    return MonthlyReview(rec, risk, report, None if ips is None else ips[0])
+    return MonthlyReview(rec, risk, report, None if ips is None else ips[0], no_fees)
 
 
 @dataclass(frozen=True)
@@ -338,4 +342,11 @@ def blockers(db: Session, m: MonthlyReview) -> tuple[Blocker, ...]:
         )
     if bad := len({h.position.asset.id for h in m.report.holdings if h.price.status in BAD_DATA}):
         out.append(Blocker(f"{bad} holding(s) without a current price", "arthashreni market sources"))
+    for platform, asset_class in m.no_fees:
+        out.append(
+            Blocker(
+                f"fees not entered for {asset_class} on {platform}",
+                "add a [[schedule]] for it to config/costs.toml",
+            )
+        )
     return tuple(out)

@@ -1,0 +1,13 @@
+# Platform fees for the cost rule (B4). A platform and asset class with no [[schedule]] here has an unknown cost,
+# so its money goes to the cash reserve and the monthly review lists the missing entry.
+# Percentages are fractions: 0.00005 is 0.005%. Fields: see CostSchedule in src/arthashreni/policy/cost.py.
+
+# Direct mutual funds on Zerodha Coin. Checked 2026-12-29:
+#   commission and DP charges are zero: https://zerodha.com/charges/
+#   stamp duty of 0.005% on every purchase:
+#   https://support.zerodha.com/category/mutual-funds/features-on-coin/others-coin/articles/stamp-duty-on-mutual-funds
+# min_ticket_inr is left out because each fund sets its own minimum: check it before you buy.
+[[schedule]]
+platform = "ZERODHA_COIN"
+asset_class = "MF"
+stamp_duty_pct = "0.00005"
