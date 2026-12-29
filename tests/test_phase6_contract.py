@@ -70,6 +70,10 @@ def _add_spending() -> None:
                 Decimal("50000.00"),
                 totals,
                 {"salary": Decimal("48000.00")} if whole else {},
+                (
+                    spending.Paid(date(2026, m, 6), "ZERODHA", Decimal("2000.00")),
+                    spending.Paid(date(2026, m, 6), "INDMONEY", Decimal("1000.50")),
+                ),
             )
             spending.save_months(db, "Demo Bank", [month])
 
@@ -91,6 +95,7 @@ def client(ledger_db: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
     get_settings.cache_clear()
     mp.setattr("arthashreni.api.sources.date", _FixtureDay)
     mp.setattr("arthashreni.api.plan.date", _FixtureDay)
+    mp.setattr("arthashreni.api.spending.date", _FixtureDay)
     seed_demo()
     load_demo_market()
     seed_demo_policy()

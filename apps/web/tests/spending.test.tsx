@@ -109,3 +109,21 @@ it("keeps banks and cards apart, and adds or renames one", async () => {
   await screen.findByText("Renamed to HDFC Regalia.");
   expect(sent[1].init.body).toBe(JSON.stringify({ name: "HDFC Regalia", key: "HDFC Card" }));
 });
+
+it("shows which investment payments reached the portfolio", async () => {
+  const line = (state: string, extra = {}) => ({ state, day: "2026-11-04", account: "SBI", platform: "ZERODHA", amount: m("1000.00"), asset: null, bought_on: null, ...extra });
+  const investments = {
+    problems: 2, unread: ["2026-09-01"], unchecked: 3,
+    lines: [line("NOT_IN_LEDGER", { platform: "INDMONEY" }), line("NO_PAYMENT", { account: null, asset: "Fund B", bought_on: "2026-11-04" }), line("IN_LEDGER", { platform: null, asset: "Fund A", bought_on: "2026-11-05" })],
+  } as Spending["investments"];
+  const { container, rerender } = render(<main><SpendingView s={{ ...S, investments }} /></main>);
+  expect(screen.getByRole("alert")).toHaveTextContent("2 investment(s) are only on one side");
+  expect(screen.getByRole("row", { name: /INDmoney.*Nothing.*Paid, but not in your portfolio/ })).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /Not found.*Fund B.*no payment found/ })).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /Not named.*Fund A, 2026-11-05.*In your portfolio/ })).toBeInTheDocument();
+  expect(screen.getByText(/Read the statements of 2026-09 again/)).toBeInTheDocument();
+  expect(screen.getByText(/3 purchase\(s\) could not be checked/)).toBeInTheDocument();
+  expect((await axe(container)).violations).toEqual([]);
+  rerender(<main><SpendingView s={{ ...S, investments: { problems: 0, unread: [], unchecked: 0, lines: [] } }} /></main>);
+  expect(screen.queryByText("Investments: bank and portfolio")).toBeNull();
+});

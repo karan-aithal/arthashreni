@@ -113,7 +113,7 @@ export function BankStatement({ card = false, accounts, choices, kinds, onSaved 
           <p>
             {card ? "The monthly PDF of an SBI Card, such as BPCL SBI Card. Cards of other banks can be added to the list, but the app cannot read their statements yet."
               : "PDF, CSV or XLSX with a running balance."}{" "}
-            It is read on this computer, and only monthly totals and the names you label are kept.
+            It is read on this computer, and only monthly totals, the names you label, and the date, platform and amount of investment payments are kept.
           </p>
           <label>{card ? "Credit card" : "Bank account"}
             <select name="account" value={chosen.account} onChange={(e) => change({ account: e.target.value })}>

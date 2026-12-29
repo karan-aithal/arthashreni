@@ -117,7 +117,12 @@ export interface SpendMonth {
   income: M; unsorted: M; saved: M; savings_rate: M;
 }
 export interface SpendAccount { key: string; name: string; card: boolean }
+export interface InvestmentLine {
+  state: "IN_LEDGER" | "WAITING" | "NOT_IN_LEDGER" | "NO_PAYMENT"; day: string; account: string | null; platform: string | null;
+  amount: M; asset: string | null; bought_on: string | null;
+}
 export interface Spending {
+  investments: { lines: InvestmentLine[]; problems: number; unread: string[]; unchecked: number };
   dataset: string; accounts: SpendAccount[]; choices: string[]; kinds: string[]; categories: string[]; months: SpendMonth[];
   average_spent: M; average_months: number; average_income: M; savings_rate: M; income_months: number;
 }

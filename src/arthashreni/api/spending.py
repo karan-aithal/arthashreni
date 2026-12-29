@@ -2,6 +2,7 @@
 nothing of it stays on the server in between, and the password is used for that one read."""
 
 import tempfile
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import unquote
@@ -10,7 +11,7 @@ from zipfile import BadZipFile
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 
-from arthashreni import spending
+from arthashreni import matching, spending
 from arthashreni.api.auth import RequireSession
 from arthashreni.api.imports import upload_body
 from arthashreni.api.serialize import jsonable
@@ -84,6 +85,7 @@ def overview(_: RequireSession) -> dict[str, Any]:
     with session_scope() as db:
         accounts = spending.load_accounts(db)
         stored = spending.named(spending.load_months(db), accounts)
+        investments = matching.load(db, stored, date.today())
     cards = frozenset(a.name for a in accounts if a.card)
     out: dict[str, Any] = jsonable(spending.overview(stored, cards=cards))
     return {
@@ -91,6 +93,7 @@ def overview(_: RequireSession) -> dict[str, Any]:
         "accounts": [{"key": a.key, "name": a.name, "card": a.card} for a in accounts],
         "choices": spending.CATEGORIES,
         "kinds": spending.KINDS,
+        "investments": jsonable(investments),
         **out,
     }
 

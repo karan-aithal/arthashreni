@@ -54,6 +54,81 @@
   ],
   "dataset": "DEMO",
   "income_months": 1,
+  "investments": {
+    "lines": [
+      {
+        "account": "Demo Bank",
+        "amount": {
+          "as_of": "2026-11-06T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:2"
+          ],
+          "status": "ok",
+          "value": "2000.00"
+        },
+        "asset": null,
+        "bought_on": null,
+        "day": "2026-11-06",
+        "platform": "ZERODHA",
+        "state": "NOT_IN_LEDGER"
+      },
+      {
+        "account": "Demo Bank",
+        "amount": {
+          "as_of": "2026-11-06T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:2"
+          ],
+          "status": "ok",
+          "value": "1000.50"
+        },
+        "asset": null,
+        "bought_on": null,
+        "day": "2026-11-06",
+        "platform": "INDMONEY",
+        "state": "NOT_IN_LEDGER"
+      },
+      {
+        "account": "Demo Bank",
+        "amount": {
+          "as_of": "2026-10-06T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:1"
+          ],
+          "status": "ok",
+          "value": "2000.00"
+        },
+        "asset": null,
+        "bought_on": null,
+        "day": "2026-10-06",
+        "platform": "ZERODHA",
+        "state": "NOT_IN_LEDGER"
+      },
+      {
+        "account": "Demo Bank",
+        "amount": {
+          "as_of": "2026-10-06T00:00:00+00:00",
+          "notes": [],
+          "sources": [
+            "statement_month:1"
+          ],
+          "status": "ok",
+          "value": "1000.50"
+        },
+        "asset": null,
+        "bought_on": null,
+        "day": "2026-10-06",
+        "platform": "INDMONEY",
+        "state": "NOT_IN_LEDGER"
+      }
+    ],
+    "problems": 4,
+    "unchecked": 3,
+    "unread": []
+  },
   "kinds": [
     "salary",
     "interest",
