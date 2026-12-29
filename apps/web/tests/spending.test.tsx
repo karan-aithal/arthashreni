@@ -12,8 +12,8 @@ const m = (value: string) => ({ value, status: "ok" as const, as_of: "2026-11-28
 const preview: SpendPreview = {
   account: "Bank", rows: 6, notes: [],
   months: [
-    { month: "2026-10-01", first_day: "2026-10-01", last_day: "2026-10-30", rows: 4, skipped: "already saved", money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
-    { month: "2026-11-01", first_day: "2026-11-02", last_day: "2026-11-29", rows: 2, skipped: null, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
+    { month: "2026-10-01", first_day: "2026-10-01", last_day: "2026-10-30", rows: 4, skipped: "already saved", replaces: true, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
+    { month: "2026-11-01", first_day: "2026-11-02", last_day: "2026-11-29", rows: 2, skipped: null, replaces: true, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
   ],
   payees: [
     { payee: "LANDLORD", category: "uncategorised", payments: 2, total: m("30000.00") },

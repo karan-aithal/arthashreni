@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     if (url === "/api/auth/me") return reply({ csrf_token: "t0k" });
     sent.push({ url, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
-    if (url.includes("from-statement")) return reply({ months: 2, proposed: { essential_expenses_inr: "100.00" } });
+    if (url.includes("from-statement")) return reply({ months: 2, proposed: { essential_expenses_inr: "100.00" }, already_saved: ["take_home_income_inr"] });
     return reply({ saved: 1, version: 1 });
   }));
 });
@@ -27,7 +27,7 @@ describe("policy setup", () => {
     const { container } = render(<PolicySetup s={state} onSaved={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(/Fill from a bank statement/), { target: { files: [new File(["x"], "s.csv")] } });
     click("Fill from statement");
-    await screen.findByText(/Filled 1 figure/);
+    await screen.findByText(/Filled 1 figure.* 1 figure\(s\) are already saved/);
     type(/Emergency fund saved/, "5000");
     click("Save figures");
     await waitFor(() => expect(sent.at(-1)!.url).toBe("/api/policy/context"));

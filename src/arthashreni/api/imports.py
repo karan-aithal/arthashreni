@@ -22,7 +22,6 @@ from arthashreni.db.session import session_scope
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp
 from arthashreni.ingestion.pipeline import commit_batch, preview_file, reject_batch
 from arthashreni.ingestion.tables import MAX_FILE_BYTES
-from arthashreni.ledger.repository import account_ids
 from arthashreni.ledger.types import LedgerError
 
 router = APIRouter(tags=["imports"])
@@ -47,8 +46,10 @@ class UploadOut(BaseModel):
 
 @router.get("/accounts")
 def accounts(_: RequireSession) -> list[str]:
+    """Accounts a broker file can belong to: a bank account (such as a deposit) is not one."""
     with session_scope() as db:
-        return sorted(account_ids(db))
+        rows = db.execute(text("SELECT label FROM accounts WHERE account_kind <> 'BANK' ORDER BY label"))
+        return [r.label for r in rows]
 
 
 @router.post("/imports/preview", status_code=201)

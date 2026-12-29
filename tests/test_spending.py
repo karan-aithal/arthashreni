@@ -192,6 +192,12 @@ def test_preview_label_save_and_read_again(client: TestClient) -> None:
     again = client.get("/spending").json()
     assert again["months"][1]["categories"]["other"]["value"] == "500.25"
     assert again["average_spent"]["value"] == "15500.00"
+    unchanged = send(client, "preview", both).json()["months"]
+    assert [m["skipped"] for m in unchanged] == ["already saved, and nothing has changed"] * 2
+    # another bank's fuller statement, sent under this account, adds up to less
+    other = csv(("01/10/2026", "A", "1.00"), *[(f"{d:02}/10/2026", "B", "-1.00") for d in range(2, 32)])
+    assert "right account" in send(client, "preview", other).json()["months"][0]["skipped"]
+    assert send(client, "save", other).json() == {"saved": 0, "skipped": 1}
     # the same statement under another account name would count everything twice
     assert send(client, "save", both, account="Typo").json() == {"saved": 0, "skipped": 2}
     skipped = send(client, "preview", both, account="Typo").json()["months"][0]["skipped"]

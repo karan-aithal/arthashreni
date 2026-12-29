@@ -93,6 +93,40 @@ def test_overlapping_rows_are_skipped_and_a_discarded_file_can_return(client: Te
     assert ledger_rows() == before + 1
 
 
+def test_the_same_trade_from_another_file_or_account_is_found(client: TestClient) -> None:
+    with session_scope("demo") as db:
+        add_account(db, platform="ZERODHA_KITE", account_kind="DEMAT", label="OTHER")
+        add_account(db, platform="OTHER", account_kind="BANK", label="RD-0001")
+    assert client.get("/accounts").json() == ["COIN", "OTHER"]  # a deposit takes no broker file
+
+    def rows(r: Any) -> list[dict[str, Any]]:
+        assert r.status_code == 201, r.text
+        return list(client.get(f"/imports/{r.json()['batch_id']}").json()["rows"])
+
+    # the wrong account: the row already in the ledger is held back, and nothing can be added
+    wrong = upload(client, BUY.format(n=1), BUY.format(n=7), account="OTHER")
+    held, new = rows(wrong)
+    assert (held["status"], new["status"]) == ("AMBIGUOUS", "NEW") and "under account COIN" in held["reason"]
+    assert client.post(f"/imports/{wrong.json()['batch_id']}/commit").status_code == 409
+
+    # the CSV template with the same purchase twice: the ledger holds one of them
+    template = "trade_date,txn_type,asset_ref,account,quantity,price\n" + (
+        "2026-11-01,BUY,ZZUPLOADMF01,COIN,10,100.5\n" * 2
+    )
+    send = {"params": {"name": "t.csv", "account": "COIN"}, "content": template.encode()}
+    first, second = rows(client.post("/imports/preview", **send))
+    assert (first["status"], second["status"]) == ("DUPLICATE", "NEW") and "another file" in first["reason"]
+
+    # two previews of one new trade: only the first can be added
+    late = template[: template.rindex("2026")].replace("11-01", "11-08")
+    a = upload(client, BUY.format(n=8))
+    b = client.post("/imports/preview", params={"name": "l.csv"}, content=late.encode())
+    assert [r["status"] for r in rows(a) + rows(b)] == ["NEW", "NEW"]
+    assert client.post(f"/imports/{a.json()['batch_id']}/commit").json()["inserted"] == 1
+    refused = client.post(f"/imports/{b.json()['batch_id']}/commit")
+    assert refused.status_code == 409 and "added from another file" in refused.json()["detail"]
+
+
 def test_a_file_with_a_bad_row_is_shown_but_cannot_be_added(client: TestClient) -> None:
     before = ledger_rows()
     batch = upload(client, BUY.format(n=4), BUY.format(n=5).replace("ZZUPLOADMF01", "ZZUNKNOWN001")).json()[

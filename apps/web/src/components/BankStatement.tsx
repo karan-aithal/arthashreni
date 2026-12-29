@@ -117,7 +117,7 @@ export function BankStatement({ card = false, accounts, choices, onSaved }: { ca
             <tbody>{preview.months.map((m) => (
               <tr key={m.month}><th scope="row">{m.month.slice(0, 7)}</th><td>{m.first_day} to {m.last_day}</td>
                 <td><Num m={m.money_in} kind="inr" /></td><td><Num m={m.spent} kind="inr" /></td><td><Num m={m.not_spent} kind="inr" /></td><td><Num m={m.uncategorised} kind="inr" /></td>
-                <td>{m.skipped === null ? "Will be saved" : `Skipped: ${m.skipped}`}</td></tr>))}
+                <td>{m.skipped === null ? (m.replaces ? "Replaces the saved month" : "Will be saved") : `Skipped: ${m.skipped}`}</td></tr>))}
             </tbody>
           </table></div>
           <p>

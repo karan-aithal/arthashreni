@@ -122,7 +122,7 @@ export interface Spending {
 }
 export interface SpendPreview {
   account: string; rows: number; notes: string[];
-  months: { month: string; first_day: string; last_day: string; rows: number; skipped: string | null; money_in: M; spent: M; not_spent: M; uncategorised: M }[];
+  months: { month: string; first_day: string; last_day: string; rows: number; skipped: string | null; replaces: boolean; money_in: M; spent: M; not_spent: M; uncategorised: M }[];
   payees: { payee: string; category: string; payments: number; total: M }[];
 }
 export interface Imports { dataset: string; items: ImportBatch[] }
@@ -147,7 +147,7 @@ export interface Manage {
   differences: { id: number; account: string; asset: string; as_of: string; ledger_units: string; statement_units: string }[];
 }
 export interface SavingsPreview {
-  proposed: string; certainty: "KNOWN" | "ASSUMED"; balance: M; fixed: string[];
+  proposed: string; certainty: "KNOWN" | "ASSUMED"; balance: M; fixed: string[]; already_saved: boolean; saved_later: string | null;
   months: { month: string; money_in: M; fixed_out: M; other_out: M; balance: M }[];
 }
 

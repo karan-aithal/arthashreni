@@ -14,7 +14,7 @@ const manage: Manage = {
 };
 const amount = (value: string) => ({ value, status: "ok", as_of: "2026-12-29T00:00:00Z", sources: ["statement"], notes: [] });
 const savings = {
-  proposed: "29000.00", certainty: "KNOWN", balance: amount("29000.00"), fixed: ["10000.00"],
+  proposed: "29000.00", certainty: "KNOWN", balance: amount("29000.00"), fixed: ["10000.00"], already_saved: false, saved_later: null,
   months: [{ month: "2026-12", money_in: amount("20000.00"), fixed_out: amount("10000.00"), other_out: amount("0"), balance: amount("29000.00") }],
 };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -50,6 +50,17 @@ describe("emergency fund", () => {
     fireEvent.click(button);
     await waitFor(() => expect(saved).toHaveBeenCalled());
     expect(sent[1]).toEqual({ url: "/api/policy/context", body: { emergency_fund_inr: { value: "29000.00", certainty: "KNOWN" } } });
+  });
+  it.each([
+    [{ already_saved: true }, /already saved as your emergency fund/, true],
+    [{ saved_later: "2026-12-29" }, /entered on 2026-12-29, after this statement ends/, false],
+  ])("says when the figure is a repeat or older: %o", async (part, says, blocked) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => reply(url === "/api/auth/me" ? { csrf_token: "t0k" } : { ...savings, ...part })));
+    const { container } = render(<EmergencyFund onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/^Statement/), { target: { files: [new File(["x"], "po.csv")] } });
+    fireEvent.submit(container.querySelector("form")!);
+    await screen.findByText(says);
+    expect((screen.getByRole("button", { name: "Save as my emergency fund" }) as HTMLButtonElement).disabled).toBe(blocked);
   });
 });
 

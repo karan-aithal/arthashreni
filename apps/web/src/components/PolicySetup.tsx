@@ -55,12 +55,14 @@ export function PolicySetup({ s, onSaved }: { s: PolicyState; onSaved: () => voi
     void run(async () => {
       const query = new URLSearchParams({ name: file.name });
       const secret: Record<string, string> = password ? { "X-Statement-Password": encodeURIComponent(password) } : {};
-      const r = await post<{ months: number; proposed: Record<string, string> }>(`/policy/context/from-statement?${query}`, file, secret);
+      const r = await post<{ months: number; proposed: Record<string, string>; already_saved: string[] }>(`/policy/context/from-statement?${query}`, file, secret);
       const names = Object.keys(r.proposed);
       setEntered((now) => ({ ...now, ...r.proposed }));
       setAssumed((now) => ({ ...now, ...Object.fromEntries(names.map((n) => [n, true])) }));
       setStatement({ file, password: "" });
-      return names.length ? `Filled ${names.length} figure(s) from ${r.months} month(s). Check them, then save. Nothing is saved yet.` : "The statement gave no figure; enter them by hand.";
+      const same = r.already_saved.length ? ` ${r.already_saved.length} figure(s) are already saved with the same value.` : "";
+      if (names.length) return `Filled ${names.length} figure(s) from ${r.months} month(s). Check them, then save. Nothing is saved yet.${same}`;
+      return same ? `Nothing to change:${same}` : "The statement gave no figure; enter them by hand.";
     });
   };
 

@@ -127,10 +127,14 @@ def test_upload_saves_the_parts_under_the_cards_own_name(
     assert (first.status_code, first.json()) == (201, {"key": "Demo Card"})
     p = send("preview", SEP, "Demo Card").json()
     assert p["account"] == "Demo Card" and [m["skipped"] for m in p["months"]] == [None, None]
-    for lines in (SEP, OCT, SEP):  # the third is read again: a new version, not a second part
+    for lines in (SEP, OCT):
         assert send("save", lines, "Demo Card").json() == {"saved": 2, "skipped": 0}
+    assert send("save", SEP, "Demo Card").json() == {"saved": 0, "skipped": 2}  # nothing has changed
+    client.post("/spending/labels", json={"labels": {"SWIGGY": "other"}})
+    assert [m["replaces"] for m in send("preview", SEP, "Demo Card").json()["months"]] == [True, True]
+    assert send("save", SEP, "Demo Card").json() == {"saved": 1, "skipped": 1}  # a new version, not a part
     other = [x.replace("300.00 D", "299.00 D").replace(" 400.00", " 399.00") for x in OCT]
-    assert send("save", other, "Demo Card").json() == {"saved": 1, "skipped": 1}  # November is the same
+    assert send("save", other, "Demo Card").json() == {"saved": 0, "skipped": 2}  # November is the same
     with session_scope("demo") as db:
         months = {s.data.month.month: s for s in spending.load_months(db)}
     assert sorted(months) == [9, 10, 11]

@@ -89,7 +89,7 @@ def test_uploaded_deposit_shows_at_the_money_paid_in(client: TestClient) -> None
     batch = r.json()["batch_id"]
     d = client.get(f"/imports/{batch}").json()
     assert (d["new"], d["can_commit"]) == (3, True) and "Interest" in d["warnings"][0]
-    assert client.get("/accounts").json() == ["RD-4321"]
+    assert client.get("/accounts").json() == []  # takes no broker file
     # a discarded preview leaves the account and asset, which are used again
     assert client.post(f"/imports/{batch}/reject").status_code == 200
     batch = upload().json()["batch_id"]

@@ -313,6 +313,8 @@ def refusal(stored: Sequence[Stored], account: str, new: Month, card: bool = Fal
         if old.month != new.month:
             continue
         if s.account == account:
+            if old == new:
+                return "already saved, and nothing has changed"
             if card:  # either the other part of the month, or the very same statement again
                 same = (old.first_day, old.last_day, old.rows, old.money_in, old.money_out) == (
                     new.first_day, new.last_day, new.rows, new.money_in, new.money_out,
@@ -322,6 +324,8 @@ def refusal(stored: Sequence[Stored], account: str, new: Month, card: bool = Fal
                 continue
             if new.first_day > old.first_day or new.last_day < old.last_day or new.rows < old.rows:
                 return f"the saved month covers more ({old.first_day} to {old.last_day}, {old.rows} rows)"
+            if new.money_in < old.money_in or new.money_out < old.money_out:  # more rows never add up to less
+                return "the saved month has more money in or out: is this the right account?"
         elif (old.first_day, old.last_day, old.rows, old.money_in, old.money_out) == (
             new.first_day,
             new.last_day,
@@ -331,6 +335,11 @@ def refusal(stored: Sequence[Stored], account: str, new: Month, card: bool = Fal
         ):
             return f"the same month is already saved for account {s.account}"
     return None
+
+
+def replaces(stored: Sequence[Stored], account: str, new: Month) -> bool:
+    """Would saving `new` take the place of a saved month, or of the same part of a card's month?"""
+    return any(s.account == account and s.data.month == new.month and _overlap(s.data, new) for s in stored)
 
 
 def save_months(db: Session, account: str, months: Sequence[Month]) -> tuple[list[date], list[date]]:
