@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from casparser.types import CASData, NSDLCASData
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -102,17 +103,52 @@ def _register_rd(db: Session, dataset: Dataset, ref: str) -> None:
         add_account(db, platform="OTHER", account_kind="BANK", label=ref, folio_or_ref_masked=f"X{ref[-4:]}")
 
 
+def _register_cas(db: Session, dataset: Dataset, data: CASData | NSDLCASData) -> None:
+    """The statement names its folios, demat accounts and funds, so they are set up from it the first time.
+    A demat holding is not: the statement does not say whether it is a share, an ETF or a fund."""
+    known = account_ids(db)
+
+    def account(label: str, platform: str, kind: str) -> None:
+        if label not in known:
+            masked = label.split("-", 1)[1]
+            known[label] = add_account(
+                db, platform=platform, account_kind=kind, label=label, folio_or_ref_masked=masked
+            )
+
+    if isinstance(data, NSDLCASData):
+        for acc in data.accounts:
+            if acc.client_id:
+                account(cas.demat_label(acc.dp_id, acc.client_id), "OTHER", "DEMAT")
+        return
+    for folio in data.folios:
+        account(
+            cas.folio_label(folio.folio), "CAMS" if str(data.file_type) == "CAMS" else "KFINTECH", "MF_FOLIO"
+        )
+        for s in folio.schemes:
+            refs = [r for r in (s.isin, s.amfi and f"AMFI:{s.amfi}") if r]
+            if not refs or any(_registered(db, dataset, r) for r in refs):
+                continue
+            name = " ".join(s.scheme.split())
+            add_asset(db, dataset, asset_class="MF", name=name, currency="INR", country="IN", isin=s.isin,
+                      amfi_code=s.amfi, fund_house=folio.amc,
+                      mf_plan="DIRECT" if "direct" in name.lower() else None)  # fmt: skip
+
+
+def _registered(db: Session, dataset: Dataset, ref: str) -> bool:
+    try:
+        resolve_asset(db, dataset, ref)
+    except UnknownAsset:
+        return False
+    return True
+
+
 def _parse(
     path: Path,
     kind: str,
     resolver: DbResolver,
     account: str | None,
     as_of: date | None,
-    password: str | None,
 ) -> ParsedFile:
-    if kind == detect.CAS_PDF:
-        assert password is not None
-        return cas.parse_cas(cas.read_cas(path, password), resolver, path.name)
     if kind == detect.TRANSACTIONS:
         return csv_template.parse_transactions(path, resolver)
     if kind == detect.CORPORATE_ACTIONS:
@@ -159,14 +195,19 @@ def preview_file(
         return PreviewResult("NEEDS_INPUT", f"{path.name}: holdings need --as-of DATE")
     if kind == detect.CAS_PDF and not password:
         return PreviewResult(
-            "NEEDS_INPUT", f"{path.name}: CAS PDFs need their password (entered per import, never stored)"
+            "NEEDS_INPUT", f"{path.name}: a CAS PDF needs its password (entered per import, never stored)"
         )
 
     if kind == detect.PO_RD and (rd := post_office.read_rd(path)):
         _register_rd(db, dataset, rd.ref)
         parsed = post_office.parse_rd(rd, DbResolver(db, dataset), path.name)
+    elif kind == detect.CAS_PDF:
+        assert password is not None
+        data = cas.read_cas(path, password)
+        _register_cas(db, dataset, data)
+        parsed = cas.parse_cas(data, DbResolver(db, dataset), path.name)
     else:
-        parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of, password)
+        parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of)
     _fingerprint_and_flag_duplicates(db, parsed)
     _flag_content(db, parsed.source_kind, parsed.rows)
     _flag_confirmed_by_hand(db, parsed)
