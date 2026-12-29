@@ -438,6 +438,15 @@ def test_portfolio_alerts_offer_rebalancing_through_contributions() -> None:
     assert a.responses[0] == "consider rebalancing via contributions"
 
 
+def test_emergency_fund_alert_is_in_months_and_other_alerts_in_percent() -> None:
+    signals = [emergency_months_signal(CFG, m("1.8607")), top3_signal(CFG, m("0.7817"))]
+    what = [a.what for a in build_alerts(DAY, signals, {}, {}, (), Level.HIGH_RISK)]
+    assert what == [
+        "emergency_months:portfolio is 1.86 months: level HIGH_RISK",
+        "top3_weight:portfolio is 78.17%: level HIGH_RISK",
+    ]
+
+
 def test_the_minimum_level_is_configurable() -> None:
     s = [sig("c", Level.CAUTION)]
     assert build_alerts(DAY, s, {}, {}, (), Level.HIGH_RISK) == []

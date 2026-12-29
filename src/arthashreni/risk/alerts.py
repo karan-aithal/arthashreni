@@ -76,11 +76,13 @@ def build_alerts(
             Scope.PORTFOLIO: PORTFOLIO_RESPONSES,
         }[s.scope]
         why = f" ({decline.kind}: {decline.reason})" if decline else ""
+        # every signal is a fraction except the emergency fund, which is counted in months
+        shown = f"{s.value.value:.2f} months" if s.kind == "emergency_months" else f"{s.value.value:.2%}"
         out.append(
             Alert(
                 key=f"{s.id}:{s.level.name}",
                 level=s.level,
-                what=f"{s.id} is {s.value.value:.2%}: level {s.level.name}{why}",
+                what=f"{s.id} is {shown}: level {s.level.name}{why}",
                 when=day,
                 assets=(s.subject,) if s.scope is Scope.ASSET else (),
                 evidence=(f"signal:{s.id}:{day.isoformat()}",),
