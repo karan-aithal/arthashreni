@@ -1,7 +1,8 @@
 """Spend tracking (ADR-0037, cards ADR-0043): where the money of a statement went, per month and category.
 
 The statement reader (ADR-0034) proves every row against the running balance. Only monthly totals and the
-payee labels the investor sets are stored; the rows are not."""
+payee labels the investor sets are stored, and the day, platform and amount of payments for investments
+(ADR-0048); the rows are not."""
 
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -92,8 +93,21 @@ _MONEY_IN = {
 }
 
 
+# The platform a payment for an investment went to; None when the narration does not tell.
+_PLATFORMS = {p: re.compile(rf"\b{p}\b", re.IGNORECASE) for p in ("ZERODHA", "INDMONEY")}
+
+
 class SpendError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class Paid:
+    """One payment for an investment."""
+
+    day: date
+    platform: str | None
+    amount: Decimal
 
 
 @dataclass(frozen=True)
@@ -106,6 +120,7 @@ class Month:
     money_in: Decimal
     totals: dict[str, Decimal]  # money out per category, only categories that have any
     income: dict[str, Decimal] = field(default_factory=dict)  # money in per kind, without what is unsorted
+    investments: tuple[Paid, ...] = ()  # the payments that make up totals["investment"]
 
     @property
     def money_out(self) -> Decimal:
@@ -148,6 +163,14 @@ def _income(rows: Sequence[Row], labels: Mapping[str, str], payers: Mapping[str,
     return kinds
 
 
+def _investments(rows: Sequence[Row], labels: Mapping[str, str]) -> tuple[Paid, ...]:
+    return tuple(
+        Paid(r.day, next((p for p, w in _PLATFORMS.items() if w.search(r.description)), None), -r.amount)
+        for r in rows
+        if r.amount < 0 and categorise(r, labels) == "investment"
+    )
+
+
 def _month_end(day: date) -> date:
     return (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
@@ -178,7 +201,7 @@ def _card_months(rows: Sequence[Row], period: tuple[date, date], labels: Mapping
         if mine:
             months.append(Month(
                 start.replace(day=1), start, last, len(mine), whole, refunds, totals,
-                {"refund": refunds} if refunds else {},
+                {"refund": refunds} if refunds else {}, _investments(mine, labels),
             ))  # fmt: skip
         start = last + timedelta(days=1)
     return months
@@ -205,8 +228,9 @@ def monthly(
             whole = whole and (_month_end(start) - last).days < 3
         totals = _totals(rows, labels)
         money_in = sum((r.amount for r in rows if r.amount > 0), ZERO)
+        income = _income(rows, labels, payers or {})
         months.append(
-            Month(start, first, last, len(rows), whole, money_in, totals, _income(rows, labels, payers or {}))
+            Month(start, first, last, len(rows), whole, money_in, totals, income, _investments(rows, labels))
         )
     return months
 
@@ -335,6 +359,9 @@ def load_parts(db: Session) -> list[Stored]:
                FROM spend_months m ORDER BY m.account, m.month, m.id DESC"""
         )
     ).all()
+    paid: dict[int, list[Paid]] = {}
+    for p in db.execute(text("SELECT * FROM spend_investments ORDER BY month_id, seq")):
+        paid.setdefault(p.month_id, []).append(Paid(p.paid_on, p.platform, p.amount_inr))
     versions = [
         Stored(
             r.id,
@@ -348,6 +375,7 @@ def load_parts(db: Session) -> list[Stored]:
                 r.money_in_inr,
                 dict(zip(r.names, r.amounts, strict=True)),
                 dict(zip(r.kinds, r.received, strict=True)),
+                tuple(paid.get(r.id, ())),
             ),
         )
         for r in rows
@@ -390,7 +418,7 @@ def join_parts(parts: Sequence[Stored]) -> list[Stored]:
         out[-1] = replace(
             out[-1], data=Month(
                 a.month, first, last, a.rows + b.rows, whole, a.money_in + b.money_in, totals,
-                _added(a.income, b.income),
+                _added(a.income, b.income), a.investments + b.investments,
             ),
         )  # fmt: skip
     return out
@@ -471,6 +499,14 @@ def save_months(db: Session, account: str, months: Sequence[Month]) -> tuple[lis
             db.execute(
                 text("INSERT INTO spend_income (month_id, kind, amount_inr) VALUES (:i, :k, :a)"),
                 {"i": month_id, "k": kind, "a": amount},
+            )
+        for seq, p in enumerate(m.investments):
+            db.execute(
+                text(
+                    "INSERT INTO spend_investments (month_id, seq, paid_on, platform, amount_inr) "
+                    "VALUES (:i, :s, :d, :p, :a)"
+                ),
+                {"i": month_id, "s": seq, "d": p.day, "p": p.platform, "a": p.amount},
             )
         saved.append(m.month)
     return saved, skipped

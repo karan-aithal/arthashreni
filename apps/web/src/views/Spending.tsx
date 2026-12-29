@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Num } from "@/components/M";
 import { categoryName } from "@/lib/format";
+import { InvestmentMatch } from "@/views/InvestmentMatch";
 import type { SpendMonth, Spending } from "@/lib/types";
 
 const ROWS: [string, (m: SpendMonth) => SpendMonth["spent"], ("inr" | "pct")?][] = [
@@ -40,6 +41,7 @@ export function SpendingView({ s, children }: { s: Spending; children?: ReactNod
           </tbody>
         </table></div>
       )}
+      <InvestmentMatch v={s.investments} />
       <p>Income is salary, interest and what you mark as other income. Refunds, transfers between your own accounts and money that is not sorted are left out. Saved is what income leaves after spending, so an investment counts as saved.</p>
       <p>Estimated means the figure may be incomplete: the statement may not cover the whole month, or an account has no statement for it. A refund counts as money in; it does not lower a category. A card bill paid from a bank is left out as far as the card statement shows it as received, because its purchases are counted; what stays under Card payment went to a card without a statement here.</p>
     </>

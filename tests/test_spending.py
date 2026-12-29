@@ -115,6 +115,9 @@ def test_no_rupee_is_lost_or_counted_twice(raw: list[tuple[date, str, int]], lab
     assert sum((m.money_out for m in months), D(0)) == out
     assert sum((spending.spent(m) + spending.not_spent(m) for m in months), D(0)) == out
     assert sum((m.money_in for m in months), D(0)) == sum((r.amount for r in rows if r.amount > 0), D(0))
+    assert all(
+        sum((p.amount for p in m.investments), D(0)) == m.totals.get("investment", D(0)) for m in months
+    )
     assert all(m.unsorted >= 0 and m.unsorted + sum(m.income.values(), D(0)) == m.money_in for m in months)
     assert sum(m.rows for m in months) == len(rows)
 
@@ -277,12 +280,19 @@ def test_no_statement_row_is_stored_and_months_cannot_be_changed(client: TestCli
         columns = db.execute(
             text(
                 "SELECT table_name, column_name FROM information_schema.columns "
-                "WHERE table_schema = 'demo' AND table_name IN ('spend_months', 'spend_totals', 'spend_income')"
+                "WHERE table_schema = 'demo' AND table_name IN ('spend_months', 'spend_totals', 'spend_income', 'spend_investments')"
             )
         ).all()
         assert not {c.column_name for c in columns} & {"description", "narration", "payee", "password"}
         assert db.execute(text("SELECT count(*) FROM raw_payloads")).scalar_one() == 0
-    for table in ("spend_months", "spend_totals", "spend_payees", "spend_income", "spend_payers"):
+    for table in (
+        "spend_months",
+        "spend_totals",
+        "spend_payees",
+        "spend_income",
+        "spend_payers",
+        "spend_investments",
+    ):
         with pytest.raises(DBAPIError), session_scope("demo") as db:
             db.execute(text(f"DELETE FROM {table}"))  # noqa: S608
 
