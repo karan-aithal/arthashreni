@@ -202,6 +202,31 @@ def test_csv_and_xlsx_exports_go_through_the_same_balance_check(tmp_path: Path) 
         assert [r.amount for r in statement.rows] == [D("-100.00"), D("500.00")]
 
 
+def test_sbi_summary_below_the_rows_gives_both_balances(tmp_path: Path) -> None:
+    def read(brought_forward: str, closing: str) -> bank.Statement:
+        table = [
+            ["Statement From  :  01-01-2026  to  31-01-2026"],
+            ["Date", "Details", "Ref No/Cheque No", "Debit", "Credit", "Balance"],
+            ["02/01/2026", " WDL TFR   UPI/DR/1/SHOP\n A", "", "90.00", "", "910.00"],
+            ["05/01/2026", " DEP TFR   UPI/CR/2/X", "", "", "500.00", "1410.00"],
+            ["Statement Summary"],
+            ["Brought Forward (\u20b9)", "Dr Count", "Cr Count", "Total Debits (\u20b9)", "Total Credits (\u20b9)",
+             "Closing Balance (\u20b9)"],
+            [brought_forward, "1", "1", "90.00", "500.00", closing],
+            ["Please do not share your PIN"],
+        ]  # fmt: skip
+        path = tmp_path / "sbi.csv"
+        with path.open("w", newline="") as f:
+            csv.writer(f).writerows(table)
+        return bank.parse(bank.read_lines(path))
+
+    # the first row counts too, because the balance before it is known
+    assert [r.amount for r in read("1,000.00CR", "1,410.00CR").rows] == [D("-90.00"), D("500.00")]
+    for wrong in (("999.00CR", "1,410.00CR"), ("1,000.00CR", "1,400.00CR"), ("", "1,410.00CR")):
+        with pytest.raises(bank.StatementError):
+            read(*wrong)
+
+
 def test_confirmed_payees_are_placed_and_not_asked_again(tmp_path: Path) -> None:
     statement = bank.parse(["Opening Balance 1,000.00", "01/06/2026 UPI-LAND LORD-a@bank 400.00 600.00"])
     rules = bank.load_rules(Path("no-such-file"))
