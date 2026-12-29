@@ -10,21 +10,34 @@ import { ImportReviewView } from "@/views/ImportReview";
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** `deposit`: a post office recurring deposit, whose file names its own account (ADR-0042). */
-export function UploadStatement({ deposit = false, accounts = [], onPreview }: { deposit?: boolean; accounts?: string[]; onPreview: (id: number) => void }) {
+// A deposit (ADR-0042) and a CAS (ADR-0046) name their own accounts; a broker file does not.
+const KINDS = {
+  broker: { legend: "Investment statement", file: "File", button: "Preview", accept: ".csv,.xlsx",
+    about: "A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx." },
+  cas: { legend: "Mutual fund or demat statement (CAS)", file: "CAS file", button: "Preview CAS", accept: ".pdf",
+    about: "The CAS PDF from CAMS or KFintech (choose the detailed one, with transactions), or from NSDL or CDSL (holdings only). The password is used for this one read and is not kept. New folios and funds are added from the file." },
+  deposit: { legend: "Post office recurring deposit (RD)", file: "RD file", button: "Preview RD", accept: ".xls",
+    about: "The deposit's transaction history from the post office's internet banking, as .xls. The file names its own deposit, so a new one is added by itself." },
+};
+
+export function UploadStatement({ kind = "broker", accounts = [], onPreview }: { kind?: keyof typeof KINDS; accounts?: string[]; onPreview: (id: number) => void }) {
+  const k = KINDS[kind];
   const [file, setFile] = useState<File | null>(null);
   const [account, setAccount] = useState(accounts[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const field = e.currentTarget.elements.namedItem("password") as HTMLInputElement | null;
     if (!file) return;
     setBusy(true);
     setMessage("Reading the file…");
     try {
-      const query = new URLSearchParams(deposit ? { name: file.name } : { name: file.name, account });
-      const res = await post<{ batch_id: number; message: string }>(`/imports/preview?${query}`, file);
+      const query = new URLSearchParams(kind === "broker" ? { name: file.name, account } : { name: file.name });
+      const secret: Record<string, string> = field?.value ? { "X-Statement-Password": encodeURIComponent(field.value) } : {};
+      const res = await post<{ batch_id: number; message: string }>(`/imports/preview?${query}`, file, secret);
+      if (field) field.value = "";
       setMessage(res.message || "Read. Check the rows below; nothing is in the ledger yet.");
       onPreview(res.batch_id);
     } catch (err) {
@@ -37,23 +50,20 @@ export function UploadStatement({ deposit = false, accounts = [], onPreview }: {
   return (
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
-        <legend>{deposit ? "Post office recurring deposit (RD)" : "Investment statement"}</legend>
-        <p>
-          {deposit ? "The deposit's transaction history from the post office's internet banking, as .xls. The file names its own deposit, so a new one is added by itself."
-            : "A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx."}{" "}
-          Rows already in the ledger are skipped.
-        </p>
-        {!deposit && <label>
+        <legend>{k.legend}</legend>
+        <p>{k.about} Rows already in the ledger are skipped.</p>
+        {kind === "broker" && <label>
           Account
           <select name="account" value={account} onChange={(e) => setAccount(e.target.value)}>
             {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
         </label>}
         <label>
-          {deposit ? "RD file" : "File"}
-          <input name="file" type="file" required accept={deposit ? ".xls" : ".csv,.xlsx"} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          {k.file}
+          <input name="file" type="file" required accept={k.accept} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
-        <button type="submit">{deposit ? "Preview RD" : "Preview"}</button>
+        {kind === "cas" && <label>CAS password <input name="password" type="password" required autoComplete="off" /></label>}
+        <button type="submit">{k.button}</button>
       </fieldset>
       <p role="status">{message}</p>
     </form>

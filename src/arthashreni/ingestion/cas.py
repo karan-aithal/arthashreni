@@ -71,8 +71,16 @@ def demat_label(dp_id: str | None, client_id: str | None) -> str:
 def read_cas(path: Path, password: str) -> CASData | NSDLCASData:
     """Parse a CAS PDF. The password is used for this call only and is never stored."""
     import casparser
+    from casparser.exceptions import IncorrectPasswordError, ParserException
 
-    data: Any = casparser.read_cas_pdf(str(path), password)
+    try:
+        data: Any = casparser.read_cas_pdf(str(path), password)
+    except IncorrectPasswordError as exc:
+        raise ImportRowError("the PDF password is wrong") from exc
+    except ParserException as exc:
+        raise ImportRowError(
+            "this is not a CAS from CAMS, KFintech, NSDL or CDSL that the app can read"
+        ) from exc
     if isinstance(data, CASData | NSDLCASData):
         return data
     raise ImportRowError("casparser returned an unexpected result type")
@@ -121,6 +129,9 @@ def parse_cas(data: CASData | NSDLCASData, resolver: Resolver, source_document: 
     out.period_end = parse_date(data.statement_period.to)
     out.blocking.extend(f"casparser warning: {w}" for w in data.parse_warnings)
     row_no = 0
+    labels = [folio_label(f) for f in {f.folio for f in data.folios}]
+    if clash := sorted({x for x in labels if labels.count(x) > 1}):
+        out.blocking.append(f"two folios look the same once masked: {', '.join(clash)}")
 
     for folio in data.folios:
         account = folio_label(folio.folio)

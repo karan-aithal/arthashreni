@@ -9,9 +9,10 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import unquote
 from zipfile import BadZipFile
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -46,9 +47,11 @@ class UploadOut(BaseModel):
 
 @router.get("/accounts")
 def accounts(_: RequireSession) -> list[str]:
-    """Accounts a broker file can belong to: a bank account (such as a deposit) is not one."""
+    """Accounts a broker file can belong to: not a deposit, and not a folio, which its CAS names."""
     with session_scope() as db:
-        rows = db.execute(text("SELECT label FROM accounts WHERE account_kind <> 'BANK' ORDER BY label"))
+        rows = db.execute(
+            text("SELECT label FROM accounts WHERE account_kind NOT IN ('BANK', 'MF_FOLIO') ORDER BY label")
+        )
         return [r.label for r in rows]
 
 
@@ -57,17 +60,22 @@ def preview(
     body: Annotated[bytes, Depends(upload_body)],
     name: Annotated[str, Query(min_length=1, max_length=200)],
     account: str | None = None,
+    # a header, because addresses end up in the access log; used for this one read and never stored
+    x_statement_password: Annotated[str | None, Header()] = None,
 ) -> UploadOut:
     """Parse an uploaded statement into a preview batch. The ledger is not touched."""
     file_name = Path(name.replace("\\", "/")).name  # the browser's name is a label, never a path
-    if Path(file_name).suffix.lower() not in {".csv", ".xlsx", ".xls"}:
-        raise HTTPException(422, "upload a .csv, .xlsx or .xls file; a PDF needs `arthashreni import file`")
+    if Path(file_name).suffix.lower() not in {".csv", ".xlsx", ".xls", ".pdf"}:
+        raise HTTPException(422, "upload a .csv, .xlsx, .xls or CAS .pdf file")
+    password = unquote(x_statement_password) if x_statement_password else None
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / file_name
         path.write_bytes(body)
         try:
             with session_scope() as db:
-                res = preview_file(db, get_settings().dataset, path, account=account or None)
+                res = preview_file(
+                    db, get_settings().dataset, path, account=account or None, password=password
+                )
         except (ValueError, KeyError, BadZipFile) as exc:
             raise HTTPException(422, f"could not read {file_name}: {exc}") from exc
     if res.batch_id is None:

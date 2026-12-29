@@ -473,6 +473,7 @@ def test_cas_depository_holdings_only(res: FakeResolver) -> None:
 
 def test_read_cas_wraps_casparser(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import casparser
+    from casparser.exceptions import IncorrectPasswordError
 
     data = cas_data([])
     monkeypatch.setattr(casparser, "read_cas_pdf", lambda path, password: data)
@@ -480,6 +481,19 @@ def test_read_cas_wraps_casparser(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     monkeypatch.setattr(casparser, "read_cas_pdf", lambda path, password: {"not": "a model"})
     with pytest.raises(ImportRowError, match="unexpected"):
         cas.read_cas(tmp_path / "x.pdf", "pw")
+
+    def wrong(path: str, password: str) -> None:
+        raise IncorrectPasswordError()
+
+    monkeypatch.setattr(casparser, "read_cas_pdf", wrong)
+    with pytest.raises(ImportRowError, match="password is wrong"):
+        cas.read_cas(tmp_path / "x.pdf", "pw")
+
+
+def test_two_folios_with_the_same_masked_label_block_the_file(res: FakeResolver) -> None:
+    folio = {"amc": "Demo AMC", "schemes": []}
+    data = cas_data([], folios=[{"folio": "1234567/89", **folio}, {"folio": "7654367/89", **folio}])
+    assert "look the same once masked" in cas.parse_cas(data, res, "c.pdf").blocking[0]
 
 
 def test_csv_writer_roundtrip_helper(tmp_path: Path) -> None:

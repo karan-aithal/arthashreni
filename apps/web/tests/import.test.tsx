@@ -98,4 +98,18 @@ describe("statement upload", () => {
     expect(sent[0].url).toBe("/api/imports/preview?name=rd.xls");
     expect(sent[0].init.body).toBe(rd);
   });
+
+  it("sends a CAS password in a header, never in the address, and then clears it", async () => {
+    show();
+    const pdf = new File(["%PDF"], "cas.pdf");
+    const field = screen.getByLabelText("CAS password");
+    const typed = "é 1";
+    fireEvent.change(screen.getByLabelText("CAS file"), { target: { files: [pdf] } });
+    fireEvent.change(field, { target: { value: typed } });
+    fireEvent.submit(screen.getByRole("button", { name: "Preview CAS" }).closest("form")!);
+    await screen.findByRole("button", { name: "Add 2 new row(s) to the ledger" });
+    expect(sent[0].url).toBe("/api/imports/preview?name=cas.pdf");
+    expect(sent[0].init.headers).toHaveProperty("X-Statement-Password", encodeURIComponent(typed));
+    expect(field).toHaveValue("");
+  });
 });

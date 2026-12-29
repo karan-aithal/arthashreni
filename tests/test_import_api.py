@@ -1,6 +1,7 @@
 """Statement upload over HTTP (ADR-0036): preview, commit, reject, and what is refused."""
 
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -149,7 +150,7 @@ def test_unusable_uploads_are_refused(client: TestClient, monkeypatch: pytest.Mo
         r = client.post("/imports/preview", params={"name": name, "account": account}, content=content)
         return r.status_code, r.json()["detail"]
 
-    assert send("cas.pdf", b"%PDF")[1].startswith("upload a .csv, .xlsx or .xls")
+    assert send("notes.txt", b"x")[1].startswith("upload a .csv")
     assert send("x.csv", b"") == (422, "the file is empty")
     assert "unrecognised" in send("x.csv", b"a,b\n1,2\n")[1]
     assert "could not read broken.xlsx" in send("broken.xlsx", b"not a workbook")[1]
@@ -158,6 +159,78 @@ def test_unusable_uploads_are_refused(client: TestClient, monkeypatch: pytest.Mo
     assert client.get("/imports/9999").status_code == 404
     monkeypatch.setattr(imports, "MAX_FILE_BYTES", 5)
     assert send("x.csv", b"123456")[0] == 413
+
+
+def test_a_cas_pdf_is_read_with_its_password(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from casparser.types import NSDLCASData
+
+    from tests.test_parsers import cas_data, scheme, txn
+
+    typed = "é 1"  # not ASCII, so it must survive the header
+    seen: list[str] = []
+    data: Any = None
+
+    def fake(path: Any, password: str) -> Any:
+        seen.append(password)
+        return data
+
+    def send(content: bytes, secret: bool = True) -> Any:
+        headers = {"X-Statement-Password": quote(typed)} if secret else {}
+        return client.post("/imports/preview", params={"name": "cas.pdf"}, content=content, headers=headers)
+
+    def rows(r: Any) -> list[tuple[str, str]]:
+        assert r.status_code == 201, r.text
+        found = client.get(f"/imports/{r.json()['batch_id']}").json()["rows"]
+        return [(x["status"], x["reason"] or "") for x in found]
+
+    assert "needs its password" in send(b"%PDF", False).json()["detail"]
+    assert "not a CAS" in send(b"%PDF junk").json()["detail"]  # the real reader, on a file that is no PDF
+    monkeypatch.setattr("arthashreni.ingestion.cas.read_cas", fake)
+
+    # a new folio and a new fund are set up from the statement
+    fund = {"isin": "ZZCASNEWMF01", "close": "10.000"}
+    first = txn("2026-10-05", "PURCHASE_SIP", "500.00", "10.000", "50.0000")
+    data = cas_data([{**scheme([first], **fund), "scheme": "New Fund - Direct Plan", "amfi": "999001"}],
+                    statement_period={"from": "01-Oct-2026", "to": "31-Oct-2026"})  # fmt: skip
+    r = send(b"%PDF one")
+    assert seen == [typed] and rows(r) == [("NEW", ""), ("NEW", "")]
+    assert client.post(f"/imports/{r.json()['batch_id']}/commit").json() == {
+        "inserted": 2, "open_differences": 0,
+    }  # fmt: skip
+    with session_scope("demo") as db:
+        asset = db.execute(
+            text("SELECT name, fund_house, mf_plan, amfi_code FROM ref.assets WHERE isin = 'ZZCASNEWMF01'")
+        ).one()
+        kept = db.execute(text("SELECT b::text FROM import_batches b")).scalars().all()
+        kept += db.execute(text("SELECT r::text FROM transaction_imports_raw r")).scalars().all()
+    assert tuple(asset) == ("New Fund - Direct Plan", "Demo AMC", "DIRECT", "999001")
+    assert not any(typed in k or "1234567" in k for k in kept)  # neither the password nor the full folio
+    assert "FOLIO-*****6789" not in client.get("/accounts").json()  # a tradebook cannot belong to a folio
+
+    # next month's statement repeats the first purchase
+    second = txn("2026-11-05", "PURCHASE_SIP", "500.00", "10.000", "50.0000")
+    data = cas_data([{**scheme([first, second], isin="ZZCASNEWMF01"), "scheme": "New Fund - Direct Plan"}],
+                    statement_period={"from": "01-Oct-2026", "to": "30-Nov-2026"})  # fmt: skip
+    assert [s for s, _ in rows(send(b"%PDF two"))] == ["DUPLICATE", "NEW", "NEW"]
+
+    # a purchase the broker's file already brought in is held back, not counted twice
+    coin = txn("2026-11-01", "PURCHASE", "1005.00", "10.000", "100.5000")
+    data = cas_data([scheme([coin], close="10.000", isin="ZZUPLOADMF01")])
+    status, why = rows(send(b"%PDF three"))[0]
+    assert status == "AMBIGUOUS" and "under account COIN" in why
+
+    # a demat statement sets up its account, but not a holding of unknown kind
+    owner = {"name": "o", "PAN": "AAAAA0000A"}  # pragma: allowlist secret
+    data = NSDLCASData.model_validate({
+        "accounts": [{"name": "x", "type": "CDSL", "dp_id": "12000000", "client_id": "00004321", "folios": 1,
+                      "balance": "0", "owners": [owner], "bonds": [],
+                      "equities": [{"isin": "ZZUNKNOWN009", "num_shares": "1", "price": "1", "value": "1"}],
+                      "mutual_funds": [{"isin": "ZZUPLOADMF01", "balance": "5", "nav": "1", "value": "5"}]}],
+        "statement_period": {"from": "01-Nov-2026", "to": "30-Nov-2026"}, "file_type": "CDSL",
+        "investor_info": {"name": "n", "email": "e", "address": "a", "mobile": "m"},
+    })  # fmt: skip
+    assert [s for s, _ in rows(send(b"%PDF four"))] == ["REJECTED", "NEW"]
+    assert "DEMAT-************4321" in client.get("/accounts").json()
 
 
 def test_every_write_needs_a_session_and_its_csrf_token(client: TestClient) -> None:
