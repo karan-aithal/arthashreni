@@ -70,7 +70,7 @@ export interface Decision {
 export interface Explanation { text: string; note: string; model: string; written_at: string; current: boolean }
 export interface Review {
   dataset: string; stored: boolean; id: number | null; line_ids: number[]; decisions: Decision[];
-  blockers: { what: string; fix: string }[]; recommendation: Recommendation;
+  blockers: { what: string; fix: string; page: string | null }[]; recommendation: Recommendation;
   explanation: Explanation | null;
 }
 export interface Decisions { dataset: string; items: Decision[] }
@@ -134,7 +134,21 @@ export interface Source {
 export interface Health {
   dataset: string; sources: Source[]; pending_quarantine: number; ledger_differences: number; blocks_monthly_review: boolean;
 }
-export type Quarantine = Record<string, unknown>[];
+export type Quarantine = {
+  id: number; table_name: string; row_ref: string; check_name: string; source_id: string | null; detail: unknown;
+}[];
+
+export interface Named { id: number; name: string }
+export interface Manage {
+  accounts: Named[]; assets: Named[]; reserves: Named[];
+  sips: (Named & { amount: string; day: number })[];
+  waiting: (Named & { amount: string; due: string })[];
+  differences: { id: number; account: string; asset: string; as_of: string; ledger_units: string; statement_units: string }[];
+}
+export interface SavingsPreview {
+  proposed: string; certainty: "KNOWN" | "ASSUMED"; balance: M; fixed: string[];
+  months: { month: string; money_in: M; fixed_out: M; other_out: M; balance: M }[];
+}
 
 export interface PolicyState {
   dataset: string;

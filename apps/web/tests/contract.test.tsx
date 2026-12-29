@@ -4,7 +4,7 @@ import { render } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import type { Decisions, EvidenceSet, Health, ImportDetail, Imports, Jobs, M, Plan, Portfolio, Quarantine, Research, Review, Risk, Spending, Transactions } from "@/lib/types";
+import type { Decisions, EvidenceSet, Health, ImportDetail, Imports, Jobs, M, Plan, Portfolio, Research, Review, Risk, Spending, Transactions } from "@/lib/types";
 import { OverviewView } from "@/views/Overview";
 import { PortfolioView } from "@/views/Portfolio";
 import { ImportReviewView } from "@/views/ImportReview";
@@ -30,7 +30,6 @@ import transactions from "@fixtures/transactions.json";
 import imports from "@fixtures/imports.json";
 import importDetail from "@fixtures/import-detail.json";
 import health from "@fixtures/sources-health.json";
-import quarantine from "@fixtures/quarantine.json";
 
 const P = portfolio as unknown as Portfolio;
 const R = risk as unknown as Risk;
@@ -39,7 +38,6 @@ const T = transactions as unknown as Transactions;
 const I = imports as unknown as Imports;
 const ID = importDetail as unknown as ImportDetail;
 const H = health as unknown as Health;
-const Q = quarantine as unknown as Quarantine;
 const S = stored as unknown as Review;
 const E = evidence as unknown as EvidenceSet;
 const D = decisions as unknown as Decisions;
@@ -95,7 +93,7 @@ const pages: [string, () => ReactElement][] = [
   ["Portfolio", () => <PortfolioView p={P} />],
   ["Transactions and Imports", () => <TransactionsView t={T} imports={I} />],
   ["Import Review", () => <ImportReviewView d={ID} />],
-  ["Data Quality and Sources", () => <DataQualityView health={H} quarantine={Q} jobs={J} />],
+  ["Data Quality and Sources", () => <DataQualityView health={H} jobs={J} />],
   ["Risk Monitor", () => <RiskView r={R} />],
   ["Monthly Report", () => <ReportView review={V} />],
   ["Stored Monthly Report", () => <ReportView review={S} evidence={E} />],
@@ -188,10 +186,12 @@ describe("page content matches the API", () => {
     expect(none).toContain("No explanation this month: the local model did not answer");
   });
 
-  it("the report lists what holds back new money, with the command for each", () => {
-    const blockers = [{ what: "emergency fund not entered", fix: "arthashreni context set emergency_fund_inr AMOUNT" }];
+  it("the report lists what holds back new money, with the page or command that fixes each", () => {
+    const blockers = [{ what: "emergency fund not entered", fix: "arthashreni context set emergency_fund_inr AMOUNT", page: "/plan" }, { what: "fees not entered", fix: "edit the file", page: null }];
     const { container } = render(<ReportView review={{ ...V, blockers }} />);
-    expect(container.querySelector('[role="note"] li')?.textContent).toBe(`${blockers[0].what}: ${blockers[0].fix}`);
+    const [linked, plain] = container.querySelectorAll('[role="note"] li');
+    expect(linked.querySelector("a")?.getAttribute("href")).toBe("/plan");
+    expect(plain.textContent).toBe("fees not entered: edit the file");
     expect(render(<ReportView review={{ ...V, blockers: [] }} />).container.textContent).not.toContain("hold back new money");
   });
   it("transactions list every returned row and import batch", () => {
@@ -201,7 +201,7 @@ describe("page content matches the API", () => {
     expect(tables[1].querySelectorAll("tbody tr").length).toBe(I.items.length);
   });
   it("data quality shows blocking state and every source", () => {
-    const { container } = render(<DataQualityView health={H} quarantine={Q} jobs={J} />);
+    const { container } = render(<DataQualityView health={H} jobs={J} />);
     expect(container.querySelectorAll("table tbody tr").length).toBe(H.sources.length);
     expect(container.textContent).toContain(H.blocks_monthly_review ? "blocked" : "Nothing blocks");
   });
@@ -254,6 +254,6 @@ describe("page content matches the API", () => {
     const research_ = render(<ResearchView r={RS} />).container;
     expect(rows(research_)).toBe(RS.ipos.length);
     RS.news.forEach((n) => expect(research_.querySelector(`a[href="${n.url}"]`)?.textContent).toBe(n.title));
-    expect(render(<DataQualityView health={H} quarantine={Q} jobs={J} />).container.textContent).toContain(J.items[0].note);
+    expect(render(<DataQualityView health={H} jobs={J} />).container.textContent).toContain(J.items[0].note);
   });
 });

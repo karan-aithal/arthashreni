@@ -444,3 +444,105 @@ def summarise(statement: Statement, rules: dict[str, tuple[str, ...]]) -> Figure
         sorted(unmatched, key=lambda u: -u[1]),
         detected,
     )
+
+
+@dataclass(frozen=True)
+class SavingsMonth:
+    month: str
+    last: date
+    money_in: Decimal
+    fixed_out: Decimal  # the monthly debits listed in Savings.fixed, such as an RD instalment
+    other_out: Decimal
+    balance: Decimal
+
+
+@dataclass(frozen=True)
+class Savings:
+    balance: Decimal
+    last: date
+    fixed: tuple[Decimal, ...]
+    months: tuple[SavingsMonth, ...]
+
+
+def savings(statement: Statement) -> Savings:
+    """What a savings account holds at the end of its statement, and what moved it (ADR-0041). The balance is
+    the bank's own, so money already moved to a recurring deposit is out of it. `fixed` only explains the
+    debits: an amount that leaves exactly once a month in at least two months."""
+    if not statement.rows:
+        raise StatementError("no rows to read a balance from")
+    by_month: dict[str, list[Row]] = {}
+    for row in statement.rows:
+        by_month.setdefault(f"{row.day:%Y-%m}", []).append(row)
+    debits = {m: [-r.amount for r in rows if r.amount < 0] for m, rows in by_month.items()}
+    fixed = {
+        a
+        for amounts in debits.values()
+        for a in amounts
+        if sum(a in other for other in debits.values()) >= 2
+        and all(other.count(a) <= 1 for other in debits.values())
+    }
+    months = tuple(
+        SavingsMonth(
+            m,
+            rows[-1].day,
+            sum((r.amount for r in rows if r.amount > 0), ZERO),
+            sum((a for a in debits[m] if a in fixed), ZERO),
+            sum((a for a in debits[m] if a not in fixed), ZERO),
+            rows[-1].balance,
+        )
+        for m, rows in sorted(by_month.items())
+    )
+    end = statement.rows[-1]
+    return Savings(end.balance, end.day, tuple(sorted(fixed, reverse=True)), months)
+
+
+_PO_BALANCE = re.compile(rf"INR\s*({_AMOUNT})\s*(Cr|Dr)\.?", re.IGNORECASE)
+
+
+def _post_office_rows(rows: list[list[str]]) -> Statement:
+    """The post office's mini statement: one balance at the top, then transactions, newest first, without a
+    balance of their own. Their balances are worked back from the one at the top, so unlike a bank statement
+    nothing in the file proves the amounts."""
+    balance: Decimal | None = None
+    found: list[tuple[date, str, Decimal]] = []
+    for cells in rows:
+        if cells[0].lower().startswith("effective available balance"):
+            if not (m := _PO_BALANCE.fullmatch(cells[-1])):
+                raise StatementError(f"unreadable balance {cells[-1]!r}")
+            balance = _number(m[1]) * (-1 if m[2].lower() == "dr" else 1)
+        elif re.fullmatch(_DATE, cells[0]):
+            side = cells[-2].lower().rstrip(".") if len(cells) >= 3 else ""
+            if side not in ("cr", "dr") or not re.fullmatch(_AMOUNT, cells[-1]):
+                raise StatementError(f"unreadable transaction on {cells[0]}")
+            amount = _number(cells[-1])
+            text = " ".join(" ".join(cells[1:-2]).split())
+            found.append((_day(cells[0]), text, amount if side == "cr" else -amount))
+    if balance is None:
+        raise StatementError("it shows no available balance: download the savings account's mini statement")
+    if not found:
+        raise StatementError("no transaction rows found")
+    days = [f[0] for f in found]
+    if days != sorted(days, reverse=True):
+        raise StatementError("the transactions are not in the expected order, newest first")
+    out: list[Row] = []
+    for day, text, amount in found:
+        out.append(Row(day, text, amount, balance))
+        balance -= amount
+    if min(r.balance for r in out) < 0:
+        raise StatementError("the transactions do not fit the balance shown: a row may be missing")
+    return Statement(tuple(reversed(out)), ())
+
+
+def read_post_office(content: bytes) -> Statement:
+    """The .xls the post office's internet banking gives for a savings account's mini statement."""
+    import os
+
+    import xlrd
+
+    try:
+        with open(os.devnull, "w") as quiet:
+            sheet = xlrd.open_workbook(file_contents=content, logfile=quiet).sheet_by_index(0)
+            cells = [[str(v).strip() for v in sheet.row_values(i)] for i in range(sheet.nrows)]
+    except Exception as e:  # xlrd raises many kinds of error on a damaged file
+        raise StatementError("this is not a readable .xls file") from e
+    return _post_office_rows([kept for row in cells if (kept := [c for c in row if c])])

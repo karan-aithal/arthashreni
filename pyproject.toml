@@ -21,6 +21,7 @@ dependencies = [
     "sqlalchemy>=2.1.8",
     "typer>=0.29.0",
     "uvicorn[standard]>=0.54.0",
+    "xlrd>=2.0.2,<3",
 ]
 
 [project.scripts]
@@ -79,7 +80,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["pyrage", "pyrage.*", "casparser", "casparser.*", "pypdfium2", "pypdfium2.*", "exchange_calendars", "exchange_calendars.*"]
+module = ["pyrage", "pyrage.*", "casparser", "casparser.*", "pypdfium2", "pypdfium2.*", "exchange_calendars", "exchange_calendars.*", "xlrd", "xlrd.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

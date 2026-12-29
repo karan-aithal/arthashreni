@@ -1,8 +1,8 @@
 import { StatusBadge } from "@/components/M";
 import { NavBackfill } from "@/components/NavBackfill";
-import type { Health, Jobs, Quarantine, Status } from "@/lib/types";
+import type { Health, Jobs, Status } from "@/lib/types";
 
-export function DataQualityView({ health, quarantine, jobs }: { health: Health; quarantine: Quarantine; jobs: Jobs }) {
+export function DataQualityView({ health, jobs }: { health: Health; jobs: Jobs }) {
   return (
     <>
       <h1>Data quality and sources</h1>
@@ -35,10 +35,6 @@ export function DataQualityView({ health, quarantine, jobs }: { health: Health; 
         <ul>{jobs.items.map((j) => (
           <li key={j.id}>{j.job} for {j.scheduled_for.slice(0, 10)}: {j.status}{j.note ? `, ${j.note}` : ""}</li>))}
         </ul>)}
-      <h2>Quarantine queue</h2>
-      {quarantine.length === 0 ? <p>The queue is empty.</p> : (
-        <ul>{quarantine.map((q, i) => (<li key={i}>{JSON.stringify(q)}</li>))}</ul>)}
-      <p>Accepting, correcting or rejecting a quarantined item needs a reason and stays in the CLI.</p>
     </>
   );
 }

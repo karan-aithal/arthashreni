@@ -2,6 +2,7 @@
   "blockers": [
     {
       "fix": "arthashreni market sources",
+      "page": "/data-quality",
       "what": "1 holding(s) without a current price"
     }
   ],

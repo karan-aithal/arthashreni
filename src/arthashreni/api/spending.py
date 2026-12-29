@@ -22,7 +22,7 @@ from arthashreni.ingestion import bank
 router = APIRouter(tags=["spending"])
 
 
-def _statement(
+def read_statement(
     body: Annotated[bytes, Depends(upload_body)],
     name: Annotated[str, Query(min_length=1, max_length=200)],
     # a header, because addresses end up in the access log
@@ -46,7 +46,7 @@ def _statement(
     return statement
 
 
-StatementBody = Annotated[bank.Statement, Depends(_statement)]
+StatementBody = Annotated[bank.Statement, Depends(read_statement)]
 
 
 @router.get("/spending")

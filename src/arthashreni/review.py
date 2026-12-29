@@ -315,6 +315,7 @@ def monthly_review(
 class Blocker:
     what: str  # no figures: it also goes into the desktop notification
     fix: str
+    page: str | None = None  # where the web UI fixes it; None: a file or a command only
 
 
 NEEDED_CONTEXT = {"emergency_fund_inr": "emergency fund", "essential_expenses_inr": "essential expenses"}
@@ -329,19 +330,28 @@ def blockers(db: Session, m: MonthlyReview) -> tuple[Blocker, ...]:
             Blocker(
                 "no approved Investment Policy Statement",
                 "arthashreni ips template, edit the file, then ips draft and ips approve",
+                "/plan",
             )
         )
     ctx = pstore.load_context(db)
     for name, label in NEEDED_CONTEXT.items():
         entry = ctx.get(name)
         if entry is None or entry.value is None or entry.certainty is Certainty.UNKNOWN:
-            out.append(Blocker(f"{label} not entered", f"arthashreni context set {name} AMOUNT"))
+            out.append(Blocker(f"{label} not entered", f"arthashreni context set {name} AMOUNT", "/plan"))
     if differences := len(open_differences(db)):
         out.append(
-            Blocker(f"{differences} ledger difference(s) from a statement", "arthashreni reconcile open")
+            Blocker(
+                f"{differences} ledger difference(s) from a statement",
+                "arthashreni reconcile open",
+                "/data-quality",
+            )
         )
     if bad := len({h.position.asset.id for h in m.report.holdings if h.price.status in BAD_DATA}):
-        out.append(Blocker(f"{bad} holding(s) without a current price", "arthashreni market sources"))
+        out.append(
+            Blocker(
+                f"{bad} holding(s) without a current price", "arthashreni market sources", "/data-quality"
+            )
+        )
     for platform, asset_class in m.no_fees:
         out.append(
             Blocker(
