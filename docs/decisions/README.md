@@ -47,3 +47,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0040 | Explanation by the local model after the monthly draft (extends 0031) | Accepted |
 | 0041 | Routine changes and the emergency fund in the web UI (amends 0028) | Accepted |
 | 0042 | Recurring deposits in the portfolio (extends 0036, 0041) | Accepted |
+| 0043 | SBI Card statements in spend tracking (amends 0037) | Accepted |

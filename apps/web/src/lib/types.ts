@@ -120,7 +120,7 @@ export interface Spending {
   average_spent: M; average_months: number;
 }
 export interface SpendPreview {
-  rows: number; notes: string[];
+  account: string; rows: number; notes: string[];
   months: { month: string; first_day: string; last_day: string; rows: number; skipped: string | null; money_in: M; spent: M; not_spent: M; uncategorised: M }[];
   payees: { payee: string; category: string; payments: number; total: M }[];
 }

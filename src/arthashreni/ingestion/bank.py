@@ -63,6 +63,7 @@ class Row:
 class Statement:
     rows: tuple[Row, ...]  # oldest first
     notes: tuple[str, ...]
+    card_period: tuple[date, date] | None = None  # a credit card's statement: the printed first and last day
 
 
 @dataclass(frozen=True)
@@ -173,7 +174,8 @@ def _table_lines(rows: list[list[object]]) -> list[str]:
             if str(cells[day_at] or "").strip() and (balance is not None or amounts):
                 raise StatementError(f"unreadable date {str(cells[day_at])!r}")
             continue
-        text = " ".join(str(cells[text_at] or "-").split())
+        # SBI wraps a narration at a fixed width, also inside a word
+        text = " ".join(str(cells[text_at] or "-").replace("\n ", "").split())
         if balance is None:
             lines.append(f"{day} {text}")  # an opening balance line, or one the balance check will catch
         else:
@@ -353,9 +355,17 @@ def questions(statement: Statement, rules: dict[str, tuple[str, ...]]) -> list[Q
     return sorted(asked, key=lambda q: -q.total)
 
 
+_SLASHED = re.compile(
+    r"\bUPI/(?:[DC]R/)?(?:\d+/)?([^/]*[A-Z][^/]*)/|\bMMT/IMPS/.*?([^/]*[A-Z][^/]*)/[^/]+$", re.IGNORECASE
+)
+
+
 def payee(description: str) -> str:
     """The other party of a narration such as UPI-NAME-..., NEFT CR-IFSC-NAME-... or ACH D- NAME-...
-    Spaces go, because a line wrap can put one inside a name."""
+    Spaces go, because a line wrap can put one inside a name. SBI and ICICI write UPI/DR/123/NAME/... or
+    UPI/NAME/..., and MMT/IMPS/123/remark/NAME/BANK, with a code of its own on every payment."""
+    if m := _SLASHED.search(description):
+        return (m[1] or m[2]).replace(" ", "").upper()
     parts = [p.replace(" ", "").upper() for p in description.split("-")]
     for part in parts[1:]:
         if re.search("[A-Z]", part) and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", part):

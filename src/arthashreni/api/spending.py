@@ -17,7 +17,7 @@ from arthashreni.api.serialize import jsonable
 from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp
-from arthashreni.ingestion import bank
+from arthashreni.ingestion import bank, card
 
 router = APIRouter(tags=["spending"])
 
@@ -30,13 +30,13 @@ def read_statement(
 ) -> bank.Statement:
     suffix = Path(name).suffix.lower()
     if suffix not in {".pdf", ".csv", ".xlsx"}:
-        raise HTTPException(422, "upload a .pdf, .csv or .xlsx bank statement")
+        raise HTTPException(422, "upload a .pdf, .csv or .xlsx statement")
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / f"statement{suffix}"
         path.write_bytes(body)
         try:
             lines = bank.read_lines(path, unquote(x_statement_password) if x_statement_password else None)
-            statement = bank.parse(lines)
+            statement = card.parse_card(lines) if card.is_card(lines) else bank.parse(lines)
         except (ValueError, KeyError, BadZipFile) as exc:
             if "password" in str(exc).lower():
                 raise HTTPException(422, "the PDF needs its password, or the password is wrong") from exc
@@ -47,6 +47,16 @@ def read_statement(
 
 
 StatementBody = Annotated[bank.Statement, Depends(read_statement)]
+
+
+def _account(statement: bank.Statement, typed: str) -> str:
+    """A card statement names its own account, so it can never mix with a bank's months."""
+    name = spending.CARD if statement.card_period else typed.strip()
+    if not statement.card_period and name == spending.CARD:
+        raise HTTPException(
+            422, f"{name} is the name for card statements: give the bank account another name"
+        )
+    return name
 
 
 @router.get("/spending")
@@ -65,8 +75,9 @@ def overview(_: RequireSession) -> dict[str, Any]:
 @router.post("/spending/preview")
 def preview(_: RequireSession, statement: StatementBody, account: str) -> dict[str, Any]:
     """What saving would record. Nothing is stored."""
+    account = _account(statement, account)
     with session_scope() as db:
-        labels, stored = spending.load_labels(db), spending.load_months(db)
+        labels, stored = spending.load_labels(db), spending.load_parts(db)
     last = day_stamp(statement.rows[-1].day)
     months = [
         {
@@ -74,7 +85,7 @@ def preview(_: RequireSession, statement: StatementBody, account: str) -> dict[s
             "first_day": m.first_day,
             "last_day": m.last_day,
             "rows": m.rows,
-            "skipped": spending.refusal(stored, account.strip(), m),
+            "skipped": spending.refusal(stored, account, m),
             "money_in": spending.figure(m.money_in, m, "statement"),
             "spent": spending.figure(spending.spent(m), m, "statement"),
             "not_spent": spending.figure(spending.not_spent(m), m, "statement"),
@@ -92,7 +103,13 @@ def preview(_: RequireSession, statement: StatementBody, account: str) -> dict[s
         for p in spending.payees(statement, labels)
     ]
     out: dict[str, Any] = jsonable(
-        {"rows": len(statement.rows), "notes": statement.notes, "months": months, "payees": people}
+        {
+            "account": account,
+            "rows": len(statement.rows),
+            "notes": statement.notes,
+            "months": months,
+            "payees": people,
+        }
     )
     return out
 
@@ -108,7 +125,7 @@ def save(_: RequireSession, statement: StatementBody, account: str) -> SavedOut:
     try:
         with session_scope() as db:
             months = spending.monthly(statement, spending.load_labels(db))
-            saved, skipped = spending.save_months(db, account.strip(), months)
+            saved, skipped = spending.save_months(db, _account(statement, account), months)
     except spending.SpendError as exc:
         raise HTTPException(422, str(exc)) from exc
     return SavedOut(saved=len(saved), skipped=len(skipped))
