@@ -7,13 +7,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
 
 from arthashreni import spending
 from arthashreni.api.app import app
 from arthashreni.api.auth import hash_password
 from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
-from arthashreni.dq.measured import QualityStatus
 from arthashreni.ingestion import bank
 from arthashreni.ingestion.card import is_card, parse_card
 
@@ -122,20 +122,33 @@ def test_upload_saves_the_parts_under_the_cards_own_name(
         params = {"name": "card.pdf", "account": account}
         return client.post(f"/spending/{action}", params=params, content=b"%PDF")
 
-    p = send("preview", SEP).json()
-    assert p["account"] == spending.CARD and [m["skipped"] for m in p["months"]] == [None, None]
-    assert send("save", SEP).json() == {"saved": 2, "skipped": 0}
-    assert send("save", OCT).json() == {"saved": 2, "skipped": 0}
-    assert send("save", SEP).json() == {
-        "saved": 2,
-        "skipped": 0,
-    }  # read again: a new version, not a second part
+    assert "section for credit cards" in send("preview", SEP).json()["detail"]
+    first = client.post("/spending/accounts", json={"name": " Demo  Card ", "card": True})
+    assert (first.status_code, first.json()) == (201, {"key": "Demo Card"})
+    p = send("preview", SEP, "Demo Card").json()
+    assert p["account"] == "Demo Card" and [m["skipped"] for m in p["months"]] == [None, None]
+    for lines in (SEP, OCT, SEP):  # the third is read again: a new version, not a second part
+        assert send("save", lines, "Demo Card").json() == {"saved": 2, "skipped": 0}
+    other = [x.replace("300.00 D", "299.00 D").replace(" 400.00", " 399.00") for x in OCT]
+    assert send("save", other, "Demo Card").json() == {"saved": 1, "skipped": 1}  # November is the same
     with session_scope("demo") as db:
         months = {s.data.month.month: s for s in spending.load_months(db)}
-    assert {s.account for s in months.values()} == {spending.CARD} and sorted(months) == [9, 10, 11]
+    assert sorted(months) == [9, 10, 11]
     assert (months[10].data.money_out, months[10].data.whole) == (D("2889.82"), True)
-    shown = client.get("/spending").json()["months"]
-    assert [m["spent"]["status"] for m in shown] == ["estimated", "ok", "estimated"]
-    assert shown[1]["spent"]["value"] == "2889.82" and QualityStatus.OK.value == "ok"
+
+    # a new name shows everywhere, and the months stay with it
+    renamed = client.post("/spending/accounts", json={"name": "Blue Card", "key": "Demo Card"})
+    assert renamed.json() == {"key": "Demo Card"}
+    o = client.get("/spending").json()
+    assert o["accounts"] == [{"key": "Demo Card", "name": "Blue Card", "card": True}]
+    assert [m["spent"]["status"] for m in o["months"]] == ["estimated", "ok", "estimated"]
+    assert (o["months"][1]["accounts"], o["months"][1]["spent"]["value"]) == (["Blue Card"], "2889.82")
+    assert client.post("/spending/accounts", json={"name": "Demo Card", "card": True}).json() == {
+        "key": "Demo Card #2"
+    }
+    for bad in ({"name": "blue card"}, {"name": "  "}, {"name": "x" * 61}, {"name": "X", "key": "none"}):
+        assert client.post("/spending/accounts", json=bad).status_code == 422, bad
     lines = ["Opening Balance 1,000.00", "01/10/2026 UPI-SHOP-a@bank 400.00 600.00"]
-    assert send("save", lines, spending.CARD).status_code == 422  # a bank cannot take the card's name
+    assert "only SBI Card" in send("save", lines, "Demo Card").json()["detail"]
+    with pytest.raises(DBAPIError), session_scope("demo") as db:
+        db.execute(text("DELETE FROM spend_accounts"))

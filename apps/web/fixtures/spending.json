@@ -1,6 +1,10 @@
 {
   "accounts": [
-    "Demo Bank"
+    {
+      "card": false,
+      "key": "Demo Bank",
+      "name": "Demo Bank"
+    }
   ],
   "average_months": 1,
   "average_spent": {

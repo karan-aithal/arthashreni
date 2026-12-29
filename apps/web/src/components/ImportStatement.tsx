@@ -10,7 +10,8 @@ import { ImportReviewView } from "@/views/ImportReview";
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function UploadStatement({ accounts, onPreview }: { accounts: string[]; onPreview: (id: number) => void }) {
+/** `deposit`: a post office recurring deposit, whose file names its own account (ADR-0042). */
+export function UploadStatement({ deposit = false, accounts = [], onPreview }: { deposit?: boolean; accounts?: string[]; onPreview: (id: number) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [account, setAccount] = useState(accounts[0] ?? "");
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ export function UploadStatement({ accounts, onPreview }: { accounts: string[]; o
     setBusy(true);
     setMessage("Reading the file…");
     try {
-      const query = new URLSearchParams({ name: file.name, account });
+      const query = new URLSearchParams(deposit ? { name: file.name } : { name: file.name, account });
       const res = await post<{ batch_id: number; message: string }>(`/imports/preview?${query}`, file);
       setMessage(res.message || "Read. Check the rows below; nothing is in the ledger yet.");
       onPreview(res.batch_id);
@@ -36,19 +37,23 @@ export function UploadStatement({ accounts, onPreview }: { accounts: string[]; o
   return (
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
-        <legend>Upload a statement</legend>
-        <p>A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx, or the transaction history of a post office recurring deposit, as .xls (it names its own account, so the choice below is not used). Rows already in the ledger are skipped.</p>
-        <label>
+        <legend>{deposit ? "Post office recurring deposit (RD)" : "Investment statement"}</legend>
+        <p>
+          {deposit ? "The deposit's transaction history from the post office's internet banking, as .xls. The file names its own deposit, so a new one is added by itself."
+            : "A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx."}{" "}
+          Rows already in the ledger are skipped.
+        </p>
+        {!deposit && <label>
           Account
           <select name="account" value={account} onChange={(e) => setAccount(e.target.value)}>
             {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
-        </label>
+        </label>}
         <label>
-          File
-          <input name="file" type="file" required accept=".csv,.xlsx,.xls" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          {deposit ? "RD file" : "File"}
+          <input name="file" type="file" required accept={deposit ? ".xls" : ".csv,.xlsx"} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
-        <button type="submit">Preview</button>
+        <button type="submit">{deposit ? "Preview RD" : "Preview"}</button>
       </fieldset>
       <p role="status">{message}</p>
     </form>

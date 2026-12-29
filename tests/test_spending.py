@@ -140,8 +140,8 @@ def test_the_overview_adds_accounts_and_averages_only_complete_months() -> None:
     assert march.without == ("B",) and march.spent.status is QualityStatus.ESTIMATED
     assert "no statement for B" in march.spent.notes
     assert april.spent.status is QualityStatus.ESTIMATED and spending.PARTIAL in april.spent.notes
-    assert january.without == ()  # B was not known yet
-    assert (o.average_spent.value, o.average_months) == (D("175.00"), 2)
+    assert january.without == ("B",)  # B's spending may have existed before its first statement here
+    assert (o.average_spent.value, o.average_months) == (D("250.00"), 1)
     assert [m.month.month for m in spending.overview(stored, limit=1).months] == [4]
     empty = spending.overview([])
     assert empty.months == () and empty.average_spent.status is QualityStatus.MISSING
@@ -179,7 +179,8 @@ def test_preview_label_save_and_read_again(client: TestClient) -> None:
     assert send(client, "preview", both).json()["months"][0]["uncategorised"]["value"] == "0.00"
     assert send(client, "save", both).json() == {"saved": 2, "skipped": 0}
     o = client.get("/spending").json()
-    assert (o["accounts"], o["categories"]) == (["Bank"], ["rent", "investment", "food"])
+    assert o["accounts"] == [{"key": "Bank", "name": "Bank", "card": False}]
+    assert o["categories"] == ["rent", "investment", "food"]
     assert [m["month"] for m in o["months"]] == ["2026-11-01", "2026-10-01"]
     assert o["months"][1]["categories"]["rent"]["value"] == "15000.00"
     assert o["average_spent"]["value"] == "15500.00" and o["average_months"] == 2
@@ -238,7 +239,7 @@ def test_bad_input_is_refused(client: TestClient, monkeypatch: pytest.MonkeyPatc
 
 
 def test_every_write_needs_a_session_and_its_csrf_token(client: TestClient) -> None:
-    for path in ("preview?name=s.csv&account=A", "save?name=s.csv&account=A", "labels"):
+    for path in ("preview?name=s.csv&account=A", "save?name=s.csv&account=A", "labels", "accounts"):
         assert TestClient(app).post(f"/spending/{path}", content=b"x").status_code == 401
         wrong = client.post(f"/spending/{path}", content=b"x", headers={"X-CSRF-Token": "wrong"})
         assert wrong.status_code == 403

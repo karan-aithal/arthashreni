@@ -115,8 +115,9 @@ export interface ImportDetail {
 export interface SpendMonth {
   month: string; accounts: string[]; without: string[]; money_in: M; spent: M; not_spent: M; categories: Record<string, M>;
 }
+export interface SpendAccount { key: string; name: string; card: boolean }
 export interface Spending {
-  dataset: string; accounts: string[]; choices: string[]; categories: string[]; months: SpendMonth[];
+  dataset: string; accounts: SpendAccount[]; choices: string[]; categories: string[]; months: SpendMonth[];
   average_spent: M; average_months: number;
 }
 export interface SpendPreview {

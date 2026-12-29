@@ -132,6 +132,7 @@ Append-only, per dataset. No statement row is stored.
 - **spend_months** — `id, account, month, first_day, last_day, row_count, whole, money_in_inr, money_out_inr, recorded_at`. A month read again is a new row; the highest `id` per `(account, month)` counts.
 - **spend_totals** — `month_id, category, amount_inr`, primary key `(month_id, category)`; the categories of a month add up to `money_out_inr`.
 - **spend_payees** — `id, payee, category, recorded_at`. The newest label of a payee counts.
+- **spend_accounts** — `id, key, name, kind (BANK | CARD), recorded_at`. `key` is what `spend_months.account` holds; the newest name of a key counts (ADR-0044).
 
 ## 7. Invariant-to-mechanism map
 

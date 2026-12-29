@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ReviewImport, UploadStatement } from "@/components/ImportStatement";
 import { Num } from "@/components/M";
@@ -15,6 +16,8 @@ export function TransactionsView({
     <>
       <h1>Transactions and imports</h1>
       <UploadStatement accounts={accounts} onPreview={(id) => { setOpen(id); onChange(); }} />
+      <UploadStatement deposit onPreview={(id) => { setOpen(id); onChange(); }} />
+      <p>Bank and credit card statements are read on the <Link href="/spending">Spending page</Link>.</p>
       {open !== null && <ReviewImport key={open} id={open} onDone={onChange} />}
       <p>{t.dataset} dataset. The effective ledger view (corrections applied); showing {t.items.length} of {t.total}.</p>
       <div className="scroll"><table>

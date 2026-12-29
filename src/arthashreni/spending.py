@@ -60,7 +60,7 @@ WORDS: dict[str, tuple[str, ...]] = {
     "bank_charges": ("charges", "chrg"),
 }
 NOT_SPENT = ("investment", "own_transfer")  # money that left the account but is still the investor's
-CARD = "SBI Card"  # the account name of every SBI Card statement. ponytail: one card; add digits for a second
+CARD = "SBI Card"  # the card whose months were saved before accounts had a kind (ADR-0043)
 RECEIVED = "card_payment_received"  # on a card: bills paid to it, which a bank statement shows as money out
 CATEGORIES = (*WORDS, "own_transfer", "other", UNPLACED)
 _PATTERNS = {
@@ -195,6 +195,48 @@ def save_labels(db: Session, labels: Mapping[str, str]) -> None:
 
 
 @dataclass(frozen=True)
+class Account:
+    key: str  # what its months are saved under; never changes
+    name: str
+    card: bool
+
+
+def load_accounts(db: Session) -> list[Account]:
+    """Banks and cards by name, with those that only have saved months."""
+    rows = db.execute(
+        text("SELECT DISTINCT ON (key) key, name, kind FROM spend_accounts ORDER BY key, id DESC")
+    ).all()
+    known = {r.key: Account(r.key, r.name, r.kind == "CARD") for r in rows}
+    for r in db.execute(text("SELECT DISTINCT account FROM spend_months")):
+        known.setdefault(r.account, Account(r.account, r.account, r.account == CARD))
+    return sorted(known.values(), key=lambda a: a.name.lower())
+
+
+def save_account(db: Session, name: str, card: bool, key: str | None = None) -> str:
+    """Add a bank or card, or give the one with `key` a new name. Returns its key."""
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= 60:
+        raise SpendError("give the account a name of 1 to 60 characters")
+    accounts = {a.key: a for a in load_accounts(db)}
+    if any(a.name.lower() == name.lower() and a.key != key for a in accounts.values()):
+        raise SpendError(f"{name} is already in the list")
+    if key is None:
+        n, key = 1, name
+        while key in accounts:  # the key of an account that has another name now
+            n += 1
+            key = f"{name[:55]} #{n}"
+    elif key not in accounts:
+        raise SpendError("no such account")
+    else:
+        card = accounts[key].card
+    db.execute(
+        text("INSERT INTO spend_accounts (key, name, kind) VALUES (:k, :n, :t)"),
+        {"k": key, "n": name, "t": "CARD" if card else "BANK"},
+    )
+    return key
+
+
+@dataclass(frozen=True)
 class Stored:
     id: int
     account: str
@@ -264,15 +306,20 @@ def join_parts(parts: Sequence[Stored]) -> list[Stored]:
     return out
 
 
-def refusal(stored: Sequence[Stored], account: str, new: Month) -> str | None:
+def refusal(stored: Sequence[Stored], account: str, new: Month, card: bool = False) -> str | None:
     """Why saving `new` would lose or double-count money, or None when it is safe."""
     for s in stored:
         old = s.data
         if old.month != new.month:
             continue
         if s.account == account:
-            if account == CARD and not _overlap(old, new):
-                continue  # the other part of the month
+            if card:  # either the other part of the month, or the very same statement again
+                same = (old.first_day, old.last_day, old.rows, old.money_in, old.money_out) == (
+                    new.first_day, new.last_day, new.rows, new.money_in, new.money_out,
+                )  # fmt: skip
+                if _overlap(old, new) and not same:
+                    return f"another statement of this card is saved for {old.first_day} to {old.last_day}"
+                continue
             if new.first_day > old.first_day or new.last_day < old.last_day or new.rows < old.rows:
                 return f"the saved month covers more ({old.first_day} to {old.last_day}, {old.rows} rows)"
         elif (old.first_day, old.last_day, old.rows, old.money_in, old.money_out) == (
@@ -294,9 +341,10 @@ def save_months(db: Session, account: str, months: Sequence[Month]) -> tuple[lis
         text("SELECT pg_advisory_xact_lock(hashtext('spend_months'))")
     )  # one check-then-insert at a time
     stored = load_parts(db)
+    card = any(a.card for a in load_accounts(db) if a.key == account)
     saved, skipped = [], []
     for m in months:
-        if refusal(stored, account, m):
+        if refusal(stored, account, m, card):
             skipped.append(m.month)
             continue
         month_id = db.execute(
@@ -363,7 +411,7 @@ def _less(m: Measured[Decimal], amount: Decimal) -> Measured[Decimal]:
 class MonthFigures:
     month: date
     accounts: tuple[str, ...]
-    without: tuple[str, ...]  # accounts seen before this month that have no statement for it
+    without: tuple[str, ...]  # accounts that have no statement for this month
     money_in: Measured[Decimal]
     spent: Measured[Decimal]
     not_spent: Measured[Decimal]
@@ -378,11 +426,17 @@ class Overview:
     average_months: int
 
 
-def overview(stored: Sequence[Stored], limit: int = 12) -> Overview:
+def named(stored: Sequence[Stored], accounts: Sequence[Account]) -> list[Stored]:
+    """The same months under the names shown to the investor."""
+    names = {a.key: a.name for a in accounts}
+    return [replace(s, account=names.get(s.account, s.account)) for s in stored]
+
+
+def overview(
+    stored: Sequence[Stored], limit: int = 12, cards: frozenset[str] = frozenset({CARD})
+) -> Overview:
     """All accounts together. A month lacking an account's statement is `estimated`: its total is too low."""
-    since: dict[str, date] = {}
-    for s in stored:
-        since[s.account] = min(since.get(s.account, s.data.month), s.data.month)
+    everyone = {s.account for s in stored}
     shown = sorted({s.data.month for s in stored}, reverse=True)[:limit]
     used: dict[str, Decimal] = {}
     for s in stored:
@@ -395,10 +449,10 @@ def overview(stored: Sequence[Stored], limit: int = 12) -> Overview:
     for month in shown:
         parts = [s for s in stored if s.data.month == month]
         have = {s.account for s in parts}
-        without = tuple(sorted(a for a, first in since.items() if first <= month and a not in have))
+        without = tuple(sorted(everyone - have))
 
         # a bill paid from a bank to a card whose statement is here: its purchases are counted instead
-        paid = sum((_category_total("card_payment", s.data) for s in parts if s.account != CARD), ZERO)
+        paid = sum((_category_total("card_payment", s.data) for s in parts if s.account not in cards), ZERO)
         received = sum((_category_total(RECEIVED, s.data) for s in parts), ZERO)
         twice = min(paid, received)
         figures = {c: _total(parts, without, partial(_category_total, c)) for c in categories}

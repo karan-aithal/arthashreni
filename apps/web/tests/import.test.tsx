@@ -88,4 +88,14 @@ describe("statement upload", () => {
     upload();
     await screen.findByText(/Not read: 422 .*unrecognised file format/);
   });
+
+  it("has its own section for a recurring deposit, without an account", async () => {
+    show();
+    const rd = new File(["x"], "rd.xls");
+    fireEvent.change(screen.getByLabelText("RD file"), { target: { files: [rd] } });
+    fireEvent.submit(screen.getByRole("button", { name: "Preview RD" }).closest("form")!);
+    await screen.findByRole("button", { name: "Add 2 new row(s) to the ledger" });
+    expect(sent[0].url).toBe("/api/imports/preview?name=rd.xls");
+    expect(sent[0].init.body).toBe(rd);
+  });
 });
