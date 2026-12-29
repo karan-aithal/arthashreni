@@ -3,6 +3,7 @@
 Uploading only previews. Rows reach the ledger when the investor commits the batch (C4), and a batch with
 blocking, ambiguous or rejected rows cannot be committed from here. Nothing is sent to a broker."""
 
+import csv
 import json
 import tempfile
 from datetime import date
@@ -15,6 +16,7 @@ from zipfile import BadZipFile
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from arthashreni.api.auth import RequireSession
 from arthashreni.api.serialize import jsonable
@@ -22,6 +24,7 @@ from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp
 from arthashreni.ingestion.pipeline import commit_batch, preview_file, reject_batch
+from arthashreni.ingestion.setup_csv import load_assets
 from arthashreni.ingestion.tables import MAX_FILE_BYTES
 from arthashreni.ledger.types import LedgerError
 
@@ -81,6 +84,28 @@ def preview(
     if res.batch_id is None:
         raise HTTPException(422, res.message)
     return UploadOut(batch_id=res.batch_id, message=res.message)
+
+
+class AddedOut(BaseModel):
+    added: int
+
+
+@router.post("/assets/load", status_code=201)
+def load_asset_list(body: Annotated[bytes, Depends(upload_body)]) -> AddedOut:
+    """Register the shares and ETFs of a CSV list (ADR-0050), as `asset load` does. Known ones are skipped.
+    A report names only tickers; the exchange and the kind of asset are never guessed from them."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "assets.csv"
+        path.write_bytes(body)
+        try:
+            with session_scope() as db:
+                return AddedOut(added=load_assets(db, get_settings().dataset, path))
+        except KeyError as exc:
+            raise HTTPException(422, f"the list has no column {exc}") from exc
+        except DBAPIError as exc:
+            raise HTTPException(422, "a row has an unknown asset class, exchange or currency") from exc
+        except (ValueError, ArithmeticError, csv.Error) as exc:
+            raise HTTPException(422, f"could not read the list: {exc}") from exc
 
 
 def _stated(candidate: dict[str, Any], key: str, on: str, row_id: int) -> Measured[Decimal] | None:

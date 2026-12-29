@@ -357,3 +357,23 @@ def test_watch_polls_and_reports_each_problem_file_once(tmp_path: Path) -> None:
     txns(inbox / "late.csv", "BRK,ZZPIPEEQ0001,BUY,2025-09-01,,1,100,INR,,,0,0,0,,,w1,")
     later = list(watch_inbox("demo", inbox, processed, iterations=1))
     assert {i.file: i.outcome for i in later} == {"odd.csv": "NEEDS_INPUT", "late.csv": "PREVIEW"}
+
+
+def test_indmoney_trades_need_a_stored_rate_near_the_trade_day(ledger_db: str) -> None:
+    from arthashreni.ingestion.common import ImportRowError
+    from arthashreni.ingestion.pipeline import DbResolver
+    from arthashreni.ingestion.sources.registry import sync_registry
+
+    with session_scope("demo") as db:
+        sync_registry(db)
+        db.execute(
+            text(
+                "INSERT INTO fx_rates (pair, rate_type, underlying_series, provider, source_id, valid_at, rate) "
+                "VALUES ('USDINR', 'FBIL_REF', 'FBIL', 'test', 'fbil_ref', '2024-01-05', 83.1)"
+            )
+        )
+        res = DbResolver(db, "demo")
+        assert res.usd_inr(date(2024, 1, 5)) == res.usd_inr(date(2024, 1, 10)) == (D("83.1"), "FBIL_REF")
+        for day in (date(2024, 1, 4), date(2024, 1, 11)):  # none yet, and too old to stand in
+            with pytest.raises(ImportRowError, match="no USD/INR rate"):
+                res.usd_inr(day)

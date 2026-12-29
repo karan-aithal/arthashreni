@@ -530,6 +530,16 @@ def market_backfill_nav(
     _print_runs(backfill_nav(get_settings().dataset, date.today(), since=start))
 
 
+@market_app.command("backfill-fx")
+def market_backfill_fx(
+    since: Annotated[str, typer.Option("--from", help="Start date (YYYY-MM-DD).")],
+) -> None:
+    """Fetch past USD/INR reference rates for older US trades (consent to `fbil_ref` first)."""
+    from arthashreni.ingestion.sources.ingest import backfill_fx
+
+    _print_runs(backfill_fx(get_settings().dataset, date.today(), date.fromisoformat(since)))
+
+
 @market_app.command("import-prices")
 def market_import_prices(csv_file: Path) -> None:
     """Manual price/NAV CSV: asset_ref,valid_at,close,currency,price_type (last resort, D1)."""

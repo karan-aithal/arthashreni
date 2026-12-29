@@ -75,3 +75,15 @@ def read_table(path: Path, required: set[str]) -> list[Row]:
     if header is None:
         raise ValueError(f"{path.name}: no header row containing {sorted(required)}")
     return out
+
+
+def read_labels(path: Path, required: set[str]) -> Row:
+    """The `label, value` lines a report prints above its table."""
+    out: Row = {}
+    for row in _raw_rows(path):
+        cells = [_cell(c) for c in row]
+        if required <= {norm_header(c) for c in cells}:
+            break
+        if len(cells) > 1 and cells[0]:
+            out[norm_header(cells[0])] = cells[1]
+    return out
