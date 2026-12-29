@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Load } from "@/components/Load";
 import { EmergencyFund } from "@/components/EmergencyFund";
 import { PlanEdit } from "@/components/PlanEdit";
+import { RealFigures } from "@/components/RealFigures";
 import { PolicySetup } from "@/components/PolicySetup";
 import { useApi } from "@/lib/api";
 import type { Manage, Plan, PolicyState } from "@/lib/types";
@@ -18,6 +19,7 @@ export default function Page() {
   return (
     <>
       <Load r={plan}>{(p) => <PlanView p={p} />}</Load>
+      <Load r={policy}>{(s) => <RealFigures items={s.from_spending} onSaved={saved} />}</Load>
       <EmergencyFund onSaved={saved} />
       <Load r={manage}>{(m) => <PlanEdit m={m} onSaved={saved} />}</Load>
       <Load r={policy}>{(s) => <PolicySetup s={s} onSaved={saved} />}</Load>

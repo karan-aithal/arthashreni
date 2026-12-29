@@ -53,3 +53,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0046 | CAS PDF upload in the web UI (amends 0036) | Accepted |
 | 0047 | Monthly income and savings rate (extends 0037) | Accepted |
 | 0048 | Investment payments matched to the ledger (amends 0037) | Accepted |
+| 0049 | Plan figures suggested from saved statements (extends 0037, 0038) | Accepted |
