@@ -14,6 +14,7 @@ export default function Page() {
       {(s) => (
         <SpendingView s={s}>
           <BankStatement accounts={s.accounts} choices={s.choices} onSaved={() => setVersion((v) => v + 1)} />
+          <BankStatement card accounts={s.accounts} choices={s.choices} onSaved={() => setVersion((v) => v + 1)} />
         </SpendingView>
       )}
     </Load>

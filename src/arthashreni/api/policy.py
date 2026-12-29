@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
 from arthashreni.api.auth import RequireSession
-from arthashreni.api.spending import StatementBody
+from arthashreni.api.spending import BankStatement
 from arthashreni.core.classify import ASSET_CLASSES
 from arthashreni.core.config import PROJECT_ROOT, get_settings
 from arthashreni.db.session import session_scope
@@ -98,7 +98,7 @@ def save_context(_: RequireSession, entries: dict[str, Entry]) -> dict[str, int]
 
 
 @router.post("/policy/context/from-statement")
-def from_statement(_: RequireSession, statement: StatementBody) -> dict[str, Any]:
+def from_statement(_: RequireSession, statement: BankStatement) -> dict[str, Any]:
     """Figures a bank statement suggests (ADR-0034). Nothing is stored: the investor checks and saves them."""
     try:
         rules = bank.load_rules(PROJECT_ROOT / "config" / "bank_rules.toml")

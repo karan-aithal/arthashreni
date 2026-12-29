@@ -20,6 +20,7 @@ const preview: SpendPreview = {
     { payee: "SHOP", category: "mixed", payments: 2, total: m("9.00") },
   ],
 };
+const BANKS = [{ key: "HDFC", name: "HDFC", card: false }, { key: "Old", name: "SBI", card: false }, { key: "SBI Card", name: "BPCL SBI Card", card: true }];
 const file = new File(["%PDF"], "acct statement.pdf");
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 let sent: { url: string; init: RequestInit }[];
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     if (url === "/api/auth/me") return reply({ csrf_token: "t0k" });
     sent.push({ url, init });
+    if (url.endsWith("/accounts")) return reply({ key: "HDFC Card" }, 201);
     if (url.includes("/labels")) return reply({ saved: 1 });
     return url.includes("/save") ? reply({ saved: 1, skipped: 1 }) : reply(preview);
   }));
@@ -38,12 +40,12 @@ afterEach(() => vi.unstubAllGlobals());
 function read(password = "") {
   fireEvent.change(screen.getByLabelText("Statement file"), { target: { files: [file] } });
   if (password) fireEvent.change(screen.getByLabelText(/PDF password/), { target: { value: password } });
-  fireEvent.submit(screen.getByRole("button", { name: "Read statement" }).closest("form")!);
+  fireEvent.submit(screen.getByRole("button", { name: "Read bank statement" }).closest("form")!);
 }
 
 it("previews, remembers a payee, then saves; the password never goes in the address", async () => {
   const onSaved = vi.fn();
-  const { container } = render(<main><SpendingView s={S}><BankStatement accounts={["HDFC"]} choices={S.choices} onSaved={onSaved} /></SpendingView></main>);
+  const { container } = render(<main><SpendingView s={S}><BankStatement accounts={BANKS} choices={S.choices} onSaved={onSaved} /></SpendingView></main>);
   read("pé s");
   const save = await screen.findByRole("button", { name: "Save 1 month(s)" });
   expect(sent[0].url).toBe("/api/spending/preview?name=acct+statement.pdf&account=HDFC");
@@ -67,10 +69,10 @@ it("previews, remembers a payee, then saves; the password never goes in the addr
 });
 
 it("drops the preview when the account changes, and says why a file was refused", async () => {
-  render(<BankStatement accounts={[]} choices={S.choices} onSaved={() => {}} />);
+  render(<BankStatement accounts={BANKS} choices={S.choices} onSaved={() => {}} />);
   read();
   await screen.findByText("Check before saving");
-  fireEvent.change(screen.getByLabelText("Bank account"), { target: { value: "Other" } });
+  fireEvent.change(screen.getByLabelText("Bank account"), { target: { value: "Old" } });
   await waitFor(() => expect(screen.queryByText("Check before saving")).toBeNull());
   vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.endsWith("/me") ? reply({ csrf_token: "t" }) : reply({ detail: "the PDF needs its password" }, 422))));
   read();
@@ -81,4 +83,27 @@ it("shows an empty state and readable category names", () => {
   render(<SpendingView s={{ ...S, months: [], categories: [] }} />);
   expect(screen.getByText(/No month saved yet/)).toBeInTheDocument();
   expect([categoryName("emi"), categoryName("own_transfer")]).toEqual(["EMI", "Own transfer"]);
+});
+
+it("keeps banks and cards apart, and adds or renames one", async () => {
+  const onSaved = vi.fn();
+  const { container, rerender } = render(<main><BankStatement card accounts={BANKS} choices={S.choices} onSaved={onSaved} /></main>);
+  const names = () => [...screen.getByLabelText<HTMLSelectElement>("Credit card").options].map((o) => o.text);
+  expect(names()).toEqual(["BPCL SBI Card", "Add a new card…"]);
+  expect((await axe(container)).violations).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText("Credit card"), { target: { value: " new" } });
+  expect(screen.getByRole("button", { name: "Read card statement" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Name of the new card"), { target: { value: "HDFC Card" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add card" }));
+  await screen.findByText(/Added HDFC Card/);
+  expect(sent[0].init.body).toBe(JSON.stringify({ name: "HDFC Card", card: true }));
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  rerender(<main><BankStatement card accounts={[...BANKS, { key: "HDFC Card", name: "HDFC Card", card: true }]} choices={S.choices} onSaved={onSaved} /></main>);
+  expect(screen.getByLabelText("Credit card")).toHaveValue("HDFC Card");
+
+  fireEvent.change(screen.getByLabelText(/^New name for this card/), { target: { value: "HDFC Regalia" } });
+  fireEvent.click(screen.getByRole("button", { name: "Rename card" }));
+  await screen.findByText("Renamed to HDFC Regalia.");
+  expect(sent[1].init.body).toBe(JSON.stringify({ name: "HDFC Regalia", key: "HDFC Card" }));
 });
