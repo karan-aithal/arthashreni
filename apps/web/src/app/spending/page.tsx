@@ -13,8 +13,8 @@ export default function Page() {
     <Load r={useApi<Spending>("/spending", version)}>
       {(s) => (
         <SpendingView s={s}>
-          <BankStatement accounts={s.accounts} choices={s.choices} onSaved={() => setVersion((v) => v + 1)} />
-          <BankStatement card accounts={s.accounts} choices={s.choices} onSaved={() => setVersion((v) => v + 1)} />
+          <BankStatement accounts={s.accounts} choices={s.choices} kinds={s.kinds} onSaved={() => setVersion((v) => v + 1)} />
+          <BankStatement card accounts={s.accounts} choices={s.choices} kinds={s.kinds} onSaved={() => setVersion((v) => v + 1)} />
         </SpendingView>
       )}
     </Load>

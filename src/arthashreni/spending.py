@@ -5,19 +5,29 @@ payee labels the investor sets are stored; the rows are not."""
 
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_sum, missing, with_status
+from arthashreni.dq.measured import (
+    Measured,
+    QualityStatus,
+    day_stamp,
+    m_div,
+    m_sub,
+    m_sum,
+    missing,
+    with_status,
+)
 from arthashreni.ingestion.bank import Row, Statement, payee
 from arthashreni.ingestion.card import PAYMENT
 
 ZERO = Decimal("0.00")
+RATE = Decimal("0.0001")
 UNPLACED = "uncategorised"
 
 # Whole words, matched without case; the first category with a match wins. A payee label wins over these.
@@ -68,6 +78,19 @@ _PATTERNS = {
     for c, words in WORDS.items()
 }
 
+# Money in, the first match wins. Only INCOME counts as earned; what nothing matches is shown as unsorted.
+MONEY_IN: dict[str, tuple[str, ...]] = {
+    "refund": ("rev", "reversal", "refund", "cashback", "bhimcashba"),
+    "salary": ("salary", "sal cr", "payroll"),
+    "interest": ("interest", "int.pd"),
+}
+INCOME = ("salary", "interest", "other_income")
+KINDS = (*INCOME, "refund", "own_transfer", UNPLACED)
+_MONEY_IN = {
+    k: re.compile(r"\b(?:" + "|".join(map(re.escape, words)) + r")\b", re.IGNORECASE)
+    for k, words in MONEY_IN.items()
+}
+
 
 class SpendError(ValueError):
     pass
@@ -82,15 +105,20 @@ class Month:
     whole: bool  # False: the statement may not cover the full month
     money_in: Decimal
     totals: dict[str, Decimal]  # money out per category, only categories that have any
+    income: dict[str, Decimal] = field(default_factory=dict)  # money in per kind, without what is unsorted
 
     @property
     def money_out(self) -> Decimal:
         return sum((v for c, v in self.totals.items() if c != RECEIVED), ZERO)
 
+    @property
+    def unsorted(self) -> Decimal:
+        return self.money_in - sum(self.income.values(), ZERO)
+
 
 @dataclass(frozen=True)
 class Payee:
-    name: str
+    name: str  # who was paid, or who paid
     category: str  # "mixed" when its payments fall in several
     payments: int
     total: Decimal
@@ -101,6 +129,23 @@ def categorise(row: Row, labels: Mapping[str, str]) -> str:
     if label := labels.get(payee(row.description)):
         return label
     return next((c for c, p in _PATTERNS.items() if p.search(row.description)), UNPLACED)
+
+
+def kind_in(row: Row, labels: Mapping[str, str], payers: Mapping[str, str]) -> str:
+    """The kind of a payment received. A payee labelled as the investor's own account is one both ways."""
+    name = payee(row.description)
+    if kind := payers.get(name):
+        return kind
+    found = next((k for k, p in _MONEY_IN.items() if p.search(row.description)), UNPLACED)
+    return "own_transfer" if found != "refund" and labels.get(name) == "own_transfer" else found
+
+
+def _income(rows: Sequence[Row], labels: Mapping[str, str], payers: Mapping[str, str]) -> dict[str, Decimal]:
+    kinds: dict[str, Decimal] = {}
+    for r in rows:
+        if r.amount > 0 and (k := kind_in(r, labels, payers)) != UNPLACED:
+            kinds[k] = kinds.get(k, ZERO) + r.amount
+    return kinds
 
 
 def _month_end(day: date) -> date:
@@ -131,12 +176,17 @@ def _card_months(rows: Sequence[Row], period: tuple[date, date], labels: Mapping
         refunds = sum((r.amount for r in mine if r.amount > 0 and r not in paid), ZERO)
         whole = start.day == 1 and last == _month_end(start)
         if mine:
-            months.append(Month(start.replace(day=1), start, last, len(mine), whole, refunds, totals))
+            months.append(Month(
+                start.replace(day=1), start, last, len(mine), whole, refunds, totals,
+                {"refund": refunds} if refunds else {},
+            ))  # fmt: skip
         start = last + timedelta(days=1)
     return months
 
 
-def monthly(statement: Statement, labels: Mapping[str, str]) -> list[Month]:
+def monthly(
+    statement: Statement, labels: Mapping[str, str], payers: Mapping[str, str] | None = None
+) -> list[Month]:
     """Oldest first. Months between the first and the last are whole. The two edges count as whole when rows
     reach within three days of the month's edge.
     ponytail: a quiet week at the edge marks a whole month as partial; the printed period would tell."""
@@ -155,21 +205,35 @@ def monthly(statement: Statement, labels: Mapping[str, str]) -> list[Month]:
             whole = whole and (_month_end(start) - last).days < 3
         totals = _totals(rows, labels)
         money_in = sum((r.amount for r in rows if r.amount > 0), ZERO)
-        months.append(Month(start, first, last, len(rows), whole, money_in, totals))
+        months.append(
+            Month(start, first, last, len(rows), whole, money_in, totals, _income(rows, labels, payers or {}))
+        )
     return months
 
 
 def payees(statement: Statement, labels: Mapping[str, str]) -> list[Payee]:
-    """Who was paid, largest total first. A narration without a name cannot be labelled, so it is left out."""
+    """Who was paid, largest total first."""
+    return _people([r for r in statement.rows if r.amount < 0], lambda r: categorise(r, labels))
+
+
+def payers(statement: Statement, labels: Mapping[str, str], known: Mapping[str, str]) -> list[Payee]:
+    """Who paid the investor, largest total first. A card's money in is refunds and bill payments only."""
+    if statement.card_period:
+        return []
+    return _people([r for r in statement.rows if r.amount > 0], lambda r: kind_in(r, labels, known))
+
+
+def _people(rows: Sequence[Row], sort: Callable[[Row], str]) -> list[Payee]:
+    """A narration without a name cannot be labelled, so it is left out."""
     groups: dict[str, list[Row]] = {}
-    for r in statement.rows:
-        if r.amount < 0 and (name := payee(r.description)):
+    for r in rows:
+        if name := payee(r.description):
             groups.setdefault(name, []).append(r)
     out = []
-    for name, rows in groups.items():
-        found = {categorise(r, labels) for r in rows}
+    for name, mine in groups.items():
+        found = {sort(r) for r in mine}
         category = found.pop() if len(found) == 1 else "mixed"
-        out.append(Payee(name, category, len(rows), sum((-r.amount for r in rows), ZERO)))
+        out.append(Payee(name, category, len(mine), sum((abs(r.amount) for r in mine), ZERO)))
     return sorted(out, key=lambda p: (-p.total, p.name))
 
 
@@ -192,6 +256,22 @@ def save_labels(db: Session, labels: Mapping[str, str]) -> None:
         db.execute(
             text("INSERT INTO spend_payees (payee, category) VALUES (:p, :c)"), {"p": name, "c": category}
         )
+
+
+def load_payers(db: Session) -> dict[str, str]:
+    rows = db.execute(
+        text("SELECT DISTINCT ON (payer) payer, kind FROM spend_payers ORDER BY payer, id DESC")
+    )
+    return {r.payer: r.kind for r in rows}
+
+
+def save_payers(db: Session, payers: Mapping[str, str]) -> None:
+    for name, kind in payers.items():
+        if kind not in KINDS:
+            raise SpendError(f"unknown kind of money in {kind!r}")
+        if not 1 <= len(name) <= 200:
+            raise SpendError("a payer name must have 1 to 200 characters")
+        db.execute(text("INSERT INTO spend_payers (payer, kind) VALUES (:p, :k)"), {"p": name, "k": kind})
 
 
 @dataclass(frozen=True)
@@ -249,7 +329,9 @@ def load_parts(db: Session) -> list[Stored]:
         text(
             """SELECT m.*,
                  ARRAY(SELECT category FROM spend_totals WHERE month_id = m.id ORDER BY category) names,
-                 ARRAY(SELECT amount_inr FROM spend_totals WHERE month_id = m.id ORDER BY category) amounts
+                 ARRAY(SELECT amount_inr FROM spend_totals WHERE month_id = m.id ORDER BY category) amounts,
+                 ARRAY(SELECT kind FROM spend_income WHERE month_id = m.id ORDER BY kind) kinds,
+                 ARRAY(SELECT amount_inr FROM spend_income WHERE month_id = m.id ORDER BY kind) received
                FROM spend_months m ORDER BY m.account, m.month, m.id DESC"""
         )
     ).all()
@@ -265,6 +347,7 @@ def load_parts(db: Session) -> list[Stored]:
                 r.whole,
                 r.money_in_inr,
                 dict(zip(r.names, r.amounts, strict=True)),
+                dict(zip(r.kinds, r.received, strict=True)),
             ),
         )
         for r in rows
@@ -288,6 +371,10 @@ def load_months(db: Session) -> list[Stored]:
     return join_parts(load_parts(db))
 
 
+def _added(a: Mapping[str, Decimal], b: Mapping[str, Decimal]) -> dict[str, Decimal]:
+    return {k: a.get(k, ZERO) + b.get(k, ZERO) for k in (*a, *b)}
+
+
 def join_parts(parts: Sequence[Stored]) -> list[Stored]:
     """A card's parts of a month, side by side in `parts`, put together: whole when no day is missing."""
     out: list[Stored] = []
@@ -296,13 +383,16 @@ def join_parts(parts: Sequence[Stored]) -> list[Stored]:
             out.append(s)
             continue
         a, b = out[-1].data, s.data
-        totals = {c: a.totals.get(c, ZERO) + b.totals.get(c, ZERO) for c in (*a.totals, *b.totals)}
+        totals = _added(a.totals, b.totals)
         first, last = min(a.first_day, b.first_day), max(a.last_day, b.last_day)
         joined = min(a.last_day, b.last_day) + timedelta(days=1) == max(a.first_day, b.first_day)
         whole = joined and first.day == 1 and last == _month_end(first)
         out[-1] = replace(
-            out[-1], data=Month(a.month, first, last, a.rows + b.rows, whole, a.money_in + b.money_in, totals)
-        )
+            out[-1], data=Month(
+                a.month, first, last, a.rows + b.rows, whole, a.money_in + b.money_in, totals,
+                _added(a.income, b.income),
+            ),
+        )  # fmt: skip
     return out
 
 
@@ -377,6 +467,11 @@ def save_months(db: Session, account: str, months: Sequence[Month]) -> tuple[lis
                 text("INSERT INTO spend_totals (month_id, category, amount_inr) VALUES (:i, :c, :a)"),
                 {"i": month_id, "c": category, "a": amount},
             )
+        for kind, amount in m.income.items():
+            db.execute(
+                text("INSERT INTO spend_income (month_id, kind, amount_inr) VALUES (:i, :k, :a)"),
+                {"i": month_id, "k": kind, "a": amount},
+            )
         saved.append(m.month)
     return saved, skipped
 
@@ -397,6 +492,29 @@ def spent(m: Month) -> Decimal:
 
 def not_spent(m: Month) -> Decimal:
     return m.money_out - spent(m)
+
+
+def earned(m: Month) -> Decimal:
+    return sum((m.income.get(k, ZERO) for k in INCOME), ZERO)
+
+
+def _rate(income: Measured[Decimal], saved: Measured[Decimal]) -> Measured[Decimal]:
+    rate = m_div(saved, income)
+    if rate.value is None:
+        return rate
+    return replace(rate, value=rate.value.quantize(RATE), notes=tuple(dict.fromkeys(rate.notes)))
+
+
+def flag_unsorted(income: Measured[Decimal], left: Decimal) -> Measured[Decimal]:
+    """Money in that is not sorted may hide income, so it makes the income `estimated`."""
+    if not left:
+        return income
+    return with_status(income, QualityStatus.ESTIMATED, f"{left} INR of money in is not sorted")
+
+
+def _income_of(parts: Sequence[Stored], without: Sequence[str]) -> Measured[Decimal]:
+    """Salary, interest and other income."""
+    return flag_unsorted(_total(parts, without, earned), sum((s.data.unsorted for s in parts), ZERO))
 
 
 def _category_total(category: str, m: Month) -> Decimal:
@@ -425,6 +543,10 @@ class MonthFigures:
     spent: Measured[Decimal]
     not_spent: Measured[Decimal]
     categories: dict[str, Measured[Decimal]]
+    income: Measured[Decimal]
+    unsorted: Measured[Decimal]  # money in of no known kind
+    saved: Measured[Decimal]  # income less spent, so an investment counts as saved
+    savings_rate: Measured[Decimal]
 
 
 @dataclass(frozen=True)
@@ -433,6 +555,9 @@ class Overview:
     months: tuple[MonthFigures, ...]  # newest first
     average_spent: Measured[Decimal]
     average_months: int
+    average_income: Measured[Decimal]
+    savings_rate: Measured[Decimal]  # over the same months as average_income
+    income_months: int
 
 
 def named(stored: Sequence[Stored], accounts: Sequence[Account]) -> list[Stored]:
@@ -468,23 +593,49 @@ def overview(
         if twice:
             figures["card_payment"] = _less(figures["card_payment"], twice)
 
+        out_ = _less(_total(parts, without, spent), twice)
+        income = _income_of(parts, without)
+        note = None
+        if out_.status is not QualityStatus.OK:
+            note = "needs a complete statement of every account"
+        elif not income.value:
+            note = "no salary or other income found: read the bank statements again, or sort the money in"
+        saved = missing(income.as_of, note) if note else m_sub(income, out_)
         months.append(
             MonthFigures(
                 month,
                 tuple(sorted(have)),
                 without,
                 _total(parts, without, lambda m: m.money_in),
-                _less(_total(parts, without, spent), twice),
+                out_,
                 _total(parts, without, not_spent),
                 figures,
+                income,
+                _total(parts, without, lambda m: m.unsorted),
+                saved,
+                saved if note else _rate(income, saved),
             )
         )
-    whole = [m.spent for m in months if m.spent.status is QualityStatus.OK]
-    average: Measured[Decimal] = missing(
-        months[0].spent.as_of if months else None, "no month with complete statements yet"
+    whole = [m for m in months if m.spent.status is QualityStatus.OK]
+    known = [m for m in whole if m.saved.value is not None]
+    newest = months[0].spent.as_of if months else None
+    rate: Measured[Decimal] = missing(newest, "no complete month with known income yet")
+    if known:
+        rate = _rate(m_sum(m.income for m in known), m_sum(m.saved for m in known))
+    return Overview(
+        categories,
+        tuple(months),
+        _average([m.spent for m in whole], newest, "no month with complete statements yet"),
+        len(whole),
+        _average([m.income for m in known], newest, "no complete month with known income yet"),
+        rate,
+        len(known),
     )
-    if whole:
-        t = m_sum(whole)
-        assert t.value is not None
-        average = Measured((t.value / len(whole)).quantize(ZERO), t.status, t.as_of, t.source_ids, t.notes)
-    return Overview(categories, tuple(months), average, len(whole))
+
+
+def _average(figures: Sequence[Measured[Decimal]], as_of: datetime | None, none: str) -> Measured[Decimal]:
+    if not figures:
+        return missing(as_of, none)
+    t = m_sum(figures)
+    assert t.value is not None
+    return Measured((t.value / len(figures)).quantize(ZERO), t.status, t.as_of, t.source_ids, t.notes)

@@ -90,6 +90,7 @@ def overview(_: RequireSession) -> dict[str, Any]:
         "dataset": get_settings().dataset.upper(),
         "accounts": [{"key": a.key, "name": a.name, "card": a.card} for a in accounts],
         "choices": spending.CATEGORIES,
+        "kinds": spending.KINDS,
         **out,
     }
 
@@ -114,7 +115,7 @@ def account(_: RequireSession, body: AccountIn) -> dict[str, str]:
 def preview(_: RequireSession, statement: StatementBody, chosen: Chosen) -> dict[str, Any]:
     """What saving would record. Nothing is stored."""
     with session_scope() as db:
-        labels = spending.load_labels(db)
+        labels, known = spending.load_labels(db), spending.load_payers(db)
         stored = spending.named(spending.load_parts(db), spending.load_accounts(db))
     last = day_stamp(statement.rows[-1].day)
     months = [
@@ -128,19 +129,24 @@ def preview(_: RequireSession, statement: StatementBody, chosen: Chosen) -> dict
             "money_in": spending.figure(m.money_in, m, "statement"),
             "spent": spending.figure(spending.spent(m), m, "statement"),
             "not_spent": spending.figure(spending.not_spent(m), m, "statement"),
+            "income": spending.flag_unsorted(spending.figure(spending.earned(m), m, "statement"), m.unsorted),
+            "unsorted": spending.figure(m.unsorted, m, "statement"),
             "uncategorised": spending.figure(m.totals.get(spending.UNPLACED, spending.ZERO), m, "statement"),
         }
-        for m in spending.monthly(statement, labels)
+        for m in spending.monthly(statement, labels, known)
     ]
-    people = [
-        {
-            "payee": p.name,
-            "category": p.category,
-            "payments": p.payments,
-            "total": Measured(p.total, QualityStatus.OK, last, ("statement",)),
-        }
-        for p in spending.payees(statement, labels)
-    ]
+    people, paid_by = (
+        [
+            {
+                "payee": p.name,
+                "category": p.category,
+                "payments": p.payments,
+                "total": Measured(p.total, QualityStatus.OK, last, ("statement",)),
+            }
+            for p in found
+        ]
+        for found in (spending.payees(statement, labels), spending.payers(statement, labels, known))
+    )
     out: dict[str, Any] = jsonable(
         {
             "account": chosen.name,
@@ -148,6 +154,7 @@ def preview(_: RequireSession, statement: StatementBody, chosen: Chosen) -> dict
             "notes": statement.notes,
             "months": months,
             "payees": people,
+            "payers": paid_by,
         }
     )
     return out
@@ -163,7 +170,7 @@ def save(_: RequireSession, statement: StatementBody, chosen: Chosen) -> SavedOu
     """Store the monthly totals. The rows are not stored."""
     try:
         with session_scope() as db:
-            months = spending.monthly(statement, spending.load_labels(db))
+            months = spending.monthly(statement, spending.load_labels(db), spending.load_payers(db))
             saved, skipped = spending.save_months(db, chosen.key, months)
     except spending.SpendError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -171,7 +178,8 @@ def save(_: RequireSession, statement: StatementBody, chosen: Chosen) -> SavedOu
 
 
 class LabelsIn(BaseModel):
-    labels: dict[str, str]
+    labels: dict[str, str] = {}
+    payers: dict[str, str] = {}  # who paid the investor, and what kind of money it is
 
 
 @router.post("/spending/labels")
@@ -180,6 +188,7 @@ def labels(_: RequireSession, body: LabelsIn) -> dict[str, int]:
     try:
         with session_scope() as db:
             spending.save_labels(db, body.labels)
+            spending.save_payers(db, body.payers)
     except spending.SpendError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {"saved": len(body.labels)}
+    return {"saved": len(body.labels) + len(body.payers)}
