@@ -251,6 +251,32 @@ def test_icici_export_with_zeros_and_other_tables_around_the_rows(tmp_path: Path
             read(wrong)
 
 
+@pytest.mark.parametrize(
+    ("narration", "name"),
+    [
+        ("WDL TFR UPI/DR/123456789012/DEMO SHO/YESB/paytm.x/Paid", "DEMOSHO"),
+        ("UPI/Demo Shop/demo@bank/Paid via C/AXIS BANK/123456/ACDb44a8d3c", "DEMOSHOP"),
+        ("UPI/Demo Shop/demo@bank/Paid via C/AXIS BANK/654321/YCD99f1e2", "DEMOSHOP"),
+        ("MMT/IMPS/123456789012/Rent/DEMO PERSON/HDFC0000001", "DEMOPERSON"),
+        ("MMT/IMPS/123456789012/DEMO PERSON/HDFC0000001", "DEMOPERSON"),
+        ("UPI-LAND LORD-a@bank", "LANDLORD"),
+    ],
+)
+def test_one_payee_has_one_name_whatever_the_payment_code(narration: str, name: str) -> None:
+    assert bank.payee(narration) == name
+
+
+def test_a_word_wrapped_by_sbi_is_whole_again(tmp_path: Path) -> None:
+    path = tmp_path / "s.csv"
+    with path.open("w", newline="") as f:
+        csv.writer(f).writerows(
+            [["Date", "Details", "Debit", "Credit", "Balance"], ["01/06/2026", "Opening Balance", "", "", "50.00"],
+             ["02/06/2026", " WDL TFR   UPI/DR/1/Indian C/HDFC/zero\n dha.ic", "10.00", "", "40.00"]]
+        )  # fmt: skip
+    [row] = bank.parse(bank.read_lines(path)).rows
+    assert row.description == "WDL TFR UPI/DR/1/Indian C/HDFC/zerodha.ic"
+
+
 def test_confirmed_payees_are_placed_and_not_asked_again(tmp_path: Path) -> None:
     statement = bank.parse(["Opening Balance 1,000.00", "01/06/2026 UPI-LAND LORD-a@bank 400.00 600.00"])
     rules = bank.load_rules(Path("no-such-file"))

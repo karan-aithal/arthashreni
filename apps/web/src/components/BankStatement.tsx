@@ -1,6 +1,6 @@
 "use client";
 
-// Bank statement to monthly totals (ADR-0037). The file stays in the browser between preview and save: the server
+// Bank or card statement to monthly totals (ADR-0037, ADR-0043). The file stays in the browser between preview and save: the server
 // keeps only the totals and the payee labels.
 import { useState, type FormEvent } from "react";
 import { Num } from "@/components/M";
@@ -71,8 +71,8 @@ export function BankStatement({ accounts, choices, onSaved }: { accounts: string
     <section aria-label="Bank statement">
       <form onSubmit={read}>
         <fieldset disabled={busy}>
-          <legend>Read a bank statement</legend>
-          <p>PDF, CSV or XLSX with a running balance. It is read on this computer, and only monthly totals and the payees you label are kept. Use the same account name every time.</p>
+          <legend>Read a bank or card statement</legend>
+          <p>A bank statement (PDF, CSV or XLSX) with a running balance, or an SBI Card statement (PDF), which is saved as SBI Card whatever name is given below. It is read on this computer, and only monthly totals and the payees you label are kept. Use the same account name every time.</p>
           <label>Bank account <input name="account" required maxLength={60} value={chosen.account} onChange={(e) => change({ account: e.target.value })} /></label>
           <label>Statement file <input name="file" type="file" required accept=".pdf,.csv,.xlsx" onChange={(e) => change({ file: e.target.files?.[0] ?? new File([], "") })} /></label>
           <label>PDF password, if it has one <input name="password" type="password" autoComplete="off" value={chosen.password} onChange={(e) => change({ password: e.target.value })} /></label>
@@ -83,7 +83,7 @@ export function BankStatement({ accounts, choices, onSaved }: { accounts: string
       {preview && (
         <>
           <h2>Check before saving</h2>
-          <p>{preview.rows} rows read; every balance adds up. {preview.notes.join(" ")}</p>
+          <p>{preview.rows} rows read for {preview.account}; they add up to the figures the statement gives. {preview.notes.join(" ")}</p>
           <div className="scroll"><table>
             <caption>Months in this statement</caption>
             <thead><tr><th scope="col">Month</th><th scope="col">Rows from and to</th><th scope="col">Money in</th><th scope="col">Spent</th><th scope="col">Invested or moved</th><th scope="col">Uncategorised</th><th scope="col">On saving</th></tr></thead>

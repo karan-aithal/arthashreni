@@ -10,7 +10,7 @@ import spending from "@fixtures/spending.json";
 const S = spending as unknown as Spending;
 const m = (value: string) => ({ value, status: "ok" as const, as_of: "2026-11-28T00:00:00+00:00", sources: ["statement"], notes: [] });
 const preview: SpendPreview = {
-  rows: 6, notes: [],
+  account: "Bank", rows: 6, notes: [],
   months: [
     { month: "2026-10-01", first_day: "2026-10-01", last_day: "2026-10-30", rows: 4, skipped: "already saved", money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },
     { month: "2026-11-01", first_day: "2026-11-02", last_day: "2026-11-29", rows: 2, skipped: null, money_in: m("5.00"), spent: m("4.00"), not_spent: m("3.00"), uncategorised: m("2.00") },

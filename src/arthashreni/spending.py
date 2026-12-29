@@ -1,11 +1,11 @@
-"""Spend tracking (ADR-0037): where the money of a bank statement went, per month and category.
+"""Spend tracking (ADR-0037, cards ADR-0043): where the money of a statement went, per month and category.
 
 The statement reader (ADR-0034) proves every row against the running balance. Only monthly totals and the
 payee labels the investor sets are stored; the rows are not."""
 
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_sum, missing, with_status
 from arthashreni.ingestion.bank import Row, Statement, payee
+from arthashreni.ingestion.card import PAYMENT
 
 ZERO = Decimal("0.00")
 UNPLACED = "uncategorised"
@@ -33,13 +34,24 @@ WORDS: dict[str, tuple[str, ...]] = {
         "iccl",
     ),
     "emi": ("emi", "loan"),
-    "card_payment": ("credit card", "cred"),
+    "card_payment": ("credit card", "cred", "cheq"),
     "insurance": ("insurance", "lic"),
     "rent": ("rent",),
     "utilities": ("electricity", "water", "gas", "broadband", "airtel", "jio", "recharge", "bescom"),
     "groceries": ("grocery", "groceries", "supermarket", "blinkit", "zepto", "bigbasket", "dmart"),
-    "food": ("swiggy", "zomato", "restaurant", "cafe", "dominos"),
-    "transport": ("uber", "ola", "rapido", "irctc", "metro", "fuel", "petrol", "petroleum", "fastag"),
+    "food": ("swiggy", "credpayswiggy", "zomato", "restaurant", "cafe", "dominos", "bakery"),
+    "transport": (
+        "uber",
+        "ola",
+        "rapido",
+        "irctc",
+        "metro",
+        "fuel",
+        "petrol",
+        "petroleum",
+        "filling station",
+        "fastag",
+    ),
     "health": ("hospital", "clinic", "pharmacy", "medical", "medicals", "pharmeasy"),
     "education": ("school", "college", "tuition", "udemy"),
     "entertainment": ("netflix", "spotify", "hotstar", "bookmyshow", "pvr"),
@@ -48,6 +60,8 @@ WORDS: dict[str, tuple[str, ...]] = {
     "bank_charges": ("charges", "chrg"),
 }
 NOT_SPENT = ("investment", "own_transfer")  # money that left the account but is still the investor's
+CARD = "SBI Card"  # the account name of every SBI Card statement. ponytail: one card; add digits for a second
+RECEIVED = "card_payment_received"  # on a card: bills paid to it, which a bank statement shows as money out
 CATEGORIES = (*WORDS, "own_transfer", "other", UNPLACED)
 _PATTERNS = {
     c: re.compile(r"\b(?:" + "|".join(map(re.escape, words)) + r")\b", re.IGNORECASE)
@@ -71,7 +85,7 @@ class Month:
 
     @property
     def money_out(self) -> Decimal:
-        return sum(self.totals.values(), ZERO)
+        return sum((v for c, v in self.totals.items() if c != RECEIVED), ZERO)
 
 
 @dataclass(frozen=True)
@@ -93,10 +107,41 @@ def _month_end(day: date) -> date:
     return (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
+def _totals(rows: Sequence[Row], labels: Mapping[str, str]) -> dict[str, Decimal]:
+    totals: dict[str, Decimal] = {}
+    for r in rows:
+        if r.amount < 0:
+            c = categorise(r, labels)
+            totals[c] = totals.get(c, ZERO) - r.amount
+    return totals
+
+
+def _card_months(rows: Sequence[Row], period: tuple[date, date], labels: Mapping[str, str]) -> list[Month]:
+    """A card's period runs over two months, so each month is saved in parts, one per statement. A part covers
+    the printed days; a purchase posted late, from before the period, belongs to the part it is billed in."""
+    months, (start, end) = [], period
+    while start <= end:
+        last = min(_month_end(start), end)
+        first_part, last_part = start == period[0], last == end
+        mine = [r for r in rows if (first_part or r.day >= start) and (last_part or r.day <= last)]
+        paid = [r for r in mine if r.amount > 0 and r.description.startswith(PAYMENT)]
+        totals = _totals(mine, labels)
+        if paid:
+            totals[RECEIVED] = sum((r.amount for r in paid), ZERO)
+        refunds = sum((r.amount for r in mine if r.amount > 0 and r not in paid), ZERO)
+        whole = start.day == 1 and last == _month_end(start)
+        if mine:
+            months.append(Month(start.replace(day=1), start, last, len(mine), whole, refunds, totals))
+        start = last + timedelta(days=1)
+    return months
+
+
 def monthly(statement: Statement, labels: Mapping[str, str]) -> list[Month]:
     """Oldest first. Months between the first and the last are whole. The two edges count as whole when rows
     reach within three days of the month's edge.
     ponytail: a quiet week at the edge marks a whole month as partial; the printed period would tell."""
+    if statement.card_period:
+        return _card_months(statement.rows, statement.card_period, labels)
     groups: dict[date, list[Row]] = {}
     for row in statement.rows:
         groups.setdefault(row.day.replace(day=1), []).append(row)
@@ -108,11 +153,7 @@ def monthly(statement: Statement, labels: Mapping[str, str]) -> list[Month]:
             whole = first.day <= 3 and not statement.notes
         if start == max(groups):
             whole = whole and (_month_end(start) - last).days < 3
-        totals: dict[str, Decimal] = {}
-        for r in rows:
-            if r.amount < 0:
-                c = categorise(r, labels)
-                totals[c] = totals.get(c, ZERO) - r.amount
+        totals = _totals(rows, labels)
         money_in = sum((r.amount for r in rows if r.amount > 0), ZERO)
         months.append(Month(start, first, last, len(rows), whole, money_in, totals))
     return months
@@ -160,17 +201,17 @@ class Stored:
     data: Month
 
 
-def load_months(db: Session) -> list[Stored]:
-    """The newest version of every account's month."""
+def load_parts(db: Session) -> list[Stored]:
+    """The newest version of every account's month; a card's month is in parts that share no day."""
     rows = db.execute(
         text(
-            """SELECT DISTINCT ON (m.account, m.month) m.*,
+            """SELECT m.*,
                  ARRAY(SELECT category FROM spend_totals WHERE month_id = m.id ORDER BY category) names,
                  ARRAY(SELECT amount_inr FROM spend_totals WHERE month_id = m.id ORDER BY category) amounts
                FROM spend_months m ORDER BY m.account, m.month, m.id DESC"""
         )
     ).all()
-    return [
+    versions = [
         Stored(
             r.id,
             r.account,
@@ -186,6 +227,41 @@ def load_months(db: Session) -> list[Stored]:
         )
         for r in rows
     ]
+    kept: list[Stored] = []
+    for new in versions:  # newest first within an account's month
+        if not any(_same_month(new, k) and _overlap(new.data, k.data) for k in kept):
+            kept.append(new)
+    return kept
+
+
+def _same_month(a: Stored, b: Stored) -> bool:
+    return (a.account, a.data.month) == (b.account, b.data.month)
+
+
+def _overlap(a: Month, b: Month) -> bool:
+    return a.first_day <= b.last_day and b.first_day <= a.last_day
+
+
+def load_months(db: Session) -> list[Stored]:
+    return join_parts(load_parts(db))
+
+
+def join_parts(parts: Sequence[Stored]) -> list[Stored]:
+    """A card's parts of a month, side by side in `parts`, put together: whole when no day is missing."""
+    out: list[Stored] = []
+    for s in parts:
+        if not (out and _same_month(out[-1], s)):
+            out.append(s)
+            continue
+        a, b = out[-1].data, s.data
+        totals = {c: a.totals.get(c, ZERO) + b.totals.get(c, ZERO) for c in (*a.totals, *b.totals)}
+        first, last = min(a.first_day, b.first_day), max(a.last_day, b.last_day)
+        joined = min(a.last_day, b.last_day) + timedelta(days=1) == max(a.first_day, b.first_day)
+        whole = joined and first.day == 1 and last == _month_end(first)
+        out[-1] = replace(
+            out[-1], data=Month(a.month, first, last, a.rows + b.rows, whole, a.money_in + b.money_in, totals)
+        )
+    return out
 
 
 def refusal(stored: Sequence[Stored], account: str, new: Month) -> str | None:
@@ -195,6 +271,8 @@ def refusal(stored: Sequence[Stored], account: str, new: Month) -> str | None:
         if old.month != new.month:
             continue
         if s.account == account:
+            if account == CARD and not _overlap(old, new):
+                continue  # the other part of the month
             if new.first_day > old.first_day or new.last_day < old.last_day or new.rows < old.rows:
                 return f"the saved month covers more ({old.first_day} to {old.last_day}, {old.rows} rows)"
         elif (old.first_day, old.last_day, old.rows, old.money_in, old.money_out) == (
@@ -215,7 +293,7 @@ def save_months(db: Session, account: str, months: Sequence[Month]) -> tuple[lis
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtext('spend_months'))")
     )  # one check-then-insert at a time
-    stored = load_months(db)
+    stored = load_parts(db)
     saved, skipped = [], []
     for m in months:
         if refusal(stored, account, m):
@@ -257,7 +335,7 @@ def figure(value: Decimal, m: Month, source: str) -> Measured[Decimal]:
 
 
 def spent(m: Month) -> Decimal:
-    return sum((v for c, v in m.totals.items() if c not in NOT_SPENT), ZERO)
+    return sum((v for c, v in m.totals.items() if c not in (*NOT_SPENT, RECEIVED)), ZERO)
 
 
 def not_spent(m: Month) -> Decimal:
@@ -275,6 +353,10 @@ def _total(
     if without:
         m = with_status(m, QualityStatus.ESTIMATED, f"no statement for {', '.join(without)}")
     return m
+
+
+def _less(m: Measured[Decimal], amount: Decimal) -> Measured[Decimal]:
+    return m if m.value is None or not amount else replace(m, value=m.value - amount)
 
 
 @dataclass(frozen=True)
@@ -306,7 +388,8 @@ def overview(stored: Sequence[Stored], limit: int = 12) -> Overview:
     for s in stored:
         if s.data.month in shown:
             for c, v in s.data.totals.items():
-                used[c] = used.get(c, ZERO) + v
+                if c != RECEIVED:
+                    used[c] = used.get(c, ZERO) + v
     categories = tuple(sorted(used, key=lambda c: (-used[c], c)))
     months = []
     for month in shown:
@@ -314,15 +397,23 @@ def overview(stored: Sequence[Stored], limit: int = 12) -> Overview:
         have = {s.account for s in parts}
         without = tuple(sorted(a for a, first in since.items() if first <= month and a not in have))
 
+        # a bill paid from a bank to a card whose statement is here: its purchases are counted instead
+        paid = sum((_category_total("card_payment", s.data) for s in parts if s.account != CARD), ZERO)
+        received = sum((_category_total(RECEIVED, s.data) for s in parts), ZERO)
+        twice = min(paid, received)
+        figures = {c: _total(parts, without, partial(_category_total, c)) for c in categories}
+        if twice:
+            figures["card_payment"] = _less(figures["card_payment"], twice)
+
         months.append(
             MonthFigures(
                 month,
                 tuple(sorted(have)),
                 without,
                 _total(parts, without, lambda m: m.money_in),
-                _total(parts, without, spent),
+                _less(_total(parts, without, spent), twice),
                 _total(parts, without, not_spent),
-                {c: _total(parts, without, partial(_category_total, c)) for c in categories},
+                figures,
             )
         )
     whole = [m.spent for m in months if m.spent.status is QualityStatus.OK]
