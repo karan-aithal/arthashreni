@@ -67,6 +67,12 @@ def test_a_statement_only_proposes(client: TestClient) -> None:
     assert r.status_code == 200, r.text
     assert r.json()["proposed"]["essential_expenses_inr"] == "100.00"
     assert client.get("/policy").json()["context"] == before
+    client.post("/policy/context", json={"essential_expenses_inr": {"value": "100", "certainty": "ASSUMED"}})
+    again = client.post(
+        "/policy/context/from-statement", params={"name": "s.csv"}, content=body.encode()
+    ).json()
+    assert "essential_expenses_inr" in again["already_saved"]
+    assert "essential_expenses_inr" not in again["proposed"]
 
 
 def test_only_an_approval_with_a_note_makes_a_draft_count(client: TestClient) -> None:

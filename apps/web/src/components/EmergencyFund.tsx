@@ -48,6 +48,8 @@ export function EmergencyFund({ onSaved }: { onSaved: () => void }) {
       {preview && (
         <>
           <p>Closing balance: <Num m={preview.balance} kind="inr" />{preview.certainty === "ASSUMED" && " The statement's last transaction is more than a month old, so this is saved as an estimate."}</p>
+          {preview.already_saved && <p>This balance is already saved as your emergency fund. There is nothing to change.</p>}
+          {preview.saved_later && <p>Your saved figure was entered on {preview.saved_later}, after this statement ends. Save this one only if it is the newer statement.</p>}
           <div className="scroll"><table>
             <caption>What moved the balance</caption>
             <thead><tr><th scope="col">Month</th><th scope="col">Money in</th><th scope="col">Same amount each month (such as an RD)</th><th scope="col">Other withdrawals</th><th scope="col">Balance at the end</th></tr></thead>
@@ -55,7 +57,7 @@ export function EmergencyFund({ onSaved }: { onSaved: () => void }) {
               <tr key={m.month}><th scope="row">{m.month}</th><td><Num m={m.money_in} kind="inr" /></td><td><Num m={m.fixed_out} kind="inr" /></td><td><Num m={m.other_out} kind="inr" /></td><td><Num m={m.balance} kind="inr" /></td></tr>))}
             </tbody>
           </table></div>
-          <p><button type="button" disabled={busy} onClick={() => save(preview)}>Save as my emergency fund</button></p>
+          <p><button type="button" disabled={busy || preview.already_saved} onClick={() => save(preview)}>Save as my emergency fund</button></p>
         </>
       )}
     </section>

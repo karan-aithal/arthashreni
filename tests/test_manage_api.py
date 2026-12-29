@@ -134,6 +134,15 @@ def test_a_savings_statement_only_proposes_its_closing_balance(client: TestClien
     assert (old["certainty"], old["balance"]["status"]) == ("ASSUMED", "stale")
     assert client.get("/policy").json()["context"] == before
 
+    # the same balance again, then an older statement than the figure in use
+    save = {"emergency_fund_inr": {"value": r["proposed"], "certainty": "KNOWN"}}
+    assert client.post("/policy/context", json=save).status_code == 200
+    again = client.post(path, params=name, content=_csv(date.today())).json()
+    assert (again["already_saved"], again["saved_later"]) == (True, None)
+    client.post("/policy/context", json={"emergency_fund_inr": {"value": "31000", "certainty": "KNOWN"}})
+    late = client.post(path, params=name, content=_csv(date.today() - timedelta(days=90))).json()
+    assert (late["already_saved"], late["saved_later"]) == (False, date.today().isoformat())
+
 
 def test_a_post_office_mini_statement_gives_the_balance_and_the_rd_instalments(client: TestClient) -> None:
     path = "/emergency-fund/from-statement"

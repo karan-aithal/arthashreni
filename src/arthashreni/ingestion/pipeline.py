@@ -7,12 +7,14 @@ statement holdings. A failure anywhere in commit rolls the whole transaction bac
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -24,6 +26,7 @@ from arthashreni.ingestion.common import (
     TRANSACTION,
     ImportRowError,
     ParsedFile,
+    ParsedRow,
 )
 from arthashreni.ingestion.tables import MAX_FILE_BYTES
 from arthashreni.ledger.assets import Asset, UnknownAsset, add_asset, resolve_asset
@@ -165,6 +168,7 @@ def preview_file(
     else:
         parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of, password)
     _fingerprint_and_flag_duplicates(db, parsed)
+    _flag_content(db, parsed.source_kind, parsed.rows)
     _flag_confirmed_by_hand(db, parsed)
     blocking = list(parsed.blocking)
     blocking += _blocking_rows(parsed) + _simulate(db, parsed)
@@ -236,6 +240,116 @@ def _fingerprint_and_flag_duplicates(db: Session, parsed: ParsedFile) -> None:
 SAME_CASH_INR = Decimal(1)  # a tradebook leaves out stamp duty; a CAS includes it
 NEAR_DAYS = 10
 NEAR_CASH = Decimal("0.01")
+
+
+SIDE = {TxnType.SIP: "BUY", TxnType.BUY: "BUY", TxnType.REDEMPTION: "SELL", TxnType.SELL: "SELL"}
+
+
+def _imported_elsewhere(
+    db: Session, source_kind: str, txns: Sequence[NewTxn]
+) -> dict[int, tuple[int, str, bool]]:
+    """Position in `txns` -> (ledger row, its account, same account?) for a transaction that another kind of
+    file, or a file read under another account, already brought in. Such rows never share a fingerprint, so
+    they are compared by content. Each ledger row accounts for one new row."""
+    if not txns:
+        return {}
+    known = db.execute(
+        text(
+            """SELECT t.id, t.asset_id, t.account_id, a.label, b.source_kind, t.effective_type, t.trade_date,
+                      t.quantity, t.net_cash_inr
+               FROM transactions_effective t
+               JOIN import_batches b ON b.id = t.import_batch_id
+               JOIN accounts a ON a.id = t.account_id
+               WHERE t.trade_date = ANY(:d) ORDER BY t.id"""
+        ),
+        {"d": sorted({t.trade_date for t in txns})},
+    ).all()
+    found: dict[int, tuple[int, str, bool]] = {}
+    for k in known:
+        kind = TxnType(k.effective_type)
+        for i, t in enumerate(txns):
+            if (
+                i not in found
+                and (k.source_kind, k.account_id) != (source_kind, t.account_id)
+                and (k.asset_id, k.trade_date, k.quantity) == (t.asset_id, t.trade_date, t.quantity)
+                and SIDE.get(kind, kind) == SIDE.get(t.type, t.type)
+                and abs(k.net_cash_inr - t.net_cash_inr) <= SAME_CASH_INR
+            ):
+                found[i] = (k.id, k.label, k.account_id == t.account_id)
+                break
+    return found
+
+
+def _flag_imported_elsewhere(db: Session, source_kind: str, rows: Sequence[ParsedRow]) -> None:
+    """In the same account it is a DUPLICATE. In another one it is AMBIGUOUS: most likely the wrong account
+    was chosen, but two accounts can hold equal purchases, so the investor decides."""
+    new = [(r, r.candidate) for r in rows if r.status == "NEW" and isinstance(r.candidate, NewTxn)]
+    for i, (txn_id, label, same) in _imported_elsewhere(db, source_kind, [c for _, c in new]).items():
+        row = new[i][0]
+        if same:
+            row.status, row.reason = (
+                "DUPLICATE",
+                f"already in the ledger from another file (transaction {txn_id})",
+            )
+        else:
+            row.status = "AMBIGUOUS"
+            row.reason = (
+                f"already in the ledger under account {label} (transaction {txn_id}); if that is the right "
+                "account, discard this preview"
+            )
+
+
+def _flag_known_holdings(db: Session, rows: Sequence[ParsedRow]) -> None:
+    """A holding already read from any statement of that day. Its fingerprint leaves out the units, so a
+    changed statement must not pass as a repeat: other units are AMBIGUOUS, and so are equal ones in another
+    account."""
+    for r in rows:
+        h = r.candidate
+        if r.status not in ("NEW", "DUPLICATE") or not isinstance(h, NewStatementHolding):
+            continue
+        known = db.execute(
+            text(
+                """SELECT s.account_id, s.units, a.label FROM statement_holdings s
+                   JOIN accounts a ON a.id = s.account_id
+                   WHERE s.asset_id = :a AND s.as_of = :d ORDER BY s.id"""
+            ),
+            {"a": h.asset_id, "d": h.as_of},
+        ).all()
+        same = [k for k in known if k.account_id == h.account_id]
+        if any(k.units == h.units for k in same):
+            r.status, r.reason = "DUPLICATE", f"this holding on {h.as_of} is already saved"
+        elif same:
+            r.status = "AMBIGUOUS"
+            r.reason = f"a statement of {h.as_of} is already saved with {same[-1].units.normalize():f} units"
+        elif other := next((k for k in known if k.units == h.units and h.units), None):
+            r.status = "AMBIGUOUS"
+            r.reason = (
+                f"the same holding on {h.as_of} is already saved under account {other.label}; if that is the "
+                "right account, discard this preview"
+            )
+
+
+def _flag_known_actions(db: Session, rows: Sequence[ParsedRow]) -> None:
+    """A split, bonus or merger happens once per asset and day, whatever the file. 1:2 is the same as 2:4."""
+    known = {(k.asset_id, k.action_type, k.ex_date): (k.ratio_from, k.ratio_to) for k in load_actions(db)}
+    for r in rows:
+        a = r.candidate
+        if r.status != "NEW" or not isinstance(a, NewCorporateAction):
+            continue
+        key = (a.asset_id, a.action_type, a.ex_date)
+        if key not in known:
+            known[key] = (a.ratio_from, a.ratio_to)
+            continue
+        old_from, old_to = known[key]
+        r.status = "DUPLICATE" if old_from * a.ratio_to == old_to * a.ratio_from else "AMBIGUOUS"
+        r.reason = f"already recorded for {a.ex_date} as {old_from.normalize():f}:{old_to.normalize():f}"
+
+
+def _flag_content(db: Session, source_kind: str, rows: Sequence[ParsedRow]) -> None:
+    """Rows that say the same as something already saved, whichever file or account brought it in."""
+    _flag_imported_elsewhere(db, source_kind, rows)
+    _flag_known_holdings(db, rows)
+    _flag_known_actions(db, rows)
 
 
 def _flag_confirmed_by_hand(db: Session, parsed: ParsedFile) -> None:
@@ -326,7 +440,8 @@ def _simulate(db: Session, parsed: ParsedFile) -> list[str]:
 
 def commit_batch(db: Session, batch_id: int, *, accept_skipped: bool = False) -> CommitResult:
     batch = db.execute(
-        text("SELECT status, summary FROM import_batches WHERE id = :id FOR UPDATE"), {"id": batch_id}
+        text("SELECT status, summary, source_kind FROM import_batches WHERE id = :id FOR UPDATE"),
+        {"id": batch_id},
     ).first()
     if batch is None:
         raise LedgerError(f"batch {batch_id} does not exist")
@@ -359,6 +474,20 @@ def commit_batch(db: Session, batch_id: int, *, accept_skipped: bool = False) ->
         raise LedgerError(
             f"{len(skipped)} rows are rejected or ambiguous and would be left out; fix the source, "
             "or commit with --accept-skipped to leave them out on purpose"
+        )
+
+    # another preview with the same rows may have been added since this one was made
+    models: dict[str, type[BaseModel]] = {
+        TRANSACTION: NewTxn, CORPORATE_ACTION: NewCorporateAction, STATEMENT_HOLDING: NewStatementHolding,
+    }  # fmt: skip
+    again = [
+        ParsedRow(0, r[1], {}, candidate=models[r[1]].model_validate(r[2])) for r in rows if r[4] == "NEW"
+    ]
+    _flag_content(db, batch[2], again)
+    if known := sum(r.status != "NEW" for r in again):
+        raise LedgerError(
+            f"{known} rows were added from another file after this preview: "
+            f"reject batch {batch_id} and import it again"
         )
 
     inserted = {TRANSACTION: 0, CORPORATE_ACTION: 0, STATEMENT_HOLDING: 0}

@@ -278,6 +278,36 @@ def test_cas_import_end_to_end_with_blocking_on_unit_mismatch(
     assert "secret" not in str(stored)  # the password is never stored
 
 
+def test_repeated_holdings_and_actions_are_found_in_any_file(tmp_path: Path) -> None:
+    def rows(name: str, header: str, *lines: str) -> list[tuple[str, str]]:
+        with session_scope("demo") as db:
+            res = preview_file(db, "demo", csv(tmp_path / name, header, *lines))
+            db.rollback()
+        return [(r["status"], r["reason"]) for r in res.rows]
+
+    head, day = csv_template.HOLDING_COLUMNS, "2025-05-31"  # saved with 99 units by an earlier test
+    [same] = rows("a.csv", head, f"BRK,ZZPIPEEQ0001,{day},99.000")
+    [changed] = rows("b.csv", head, f"BRK,ZZPIPEEQ0001,{day},98")
+    [other] = rows("c.csv", head, f"USB,ZZPIPEEQ0001,{day},99")
+    assert same[0] == "DUPLICATE" and "already saved" in same[1]
+    assert changed[0] == "AMBIGUOUS" and "with 99 units" in changed[1]
+    assert other[0] == "AMBIGUOUS" and "under account BRK" in other[1]
+    assert rows("d.csv", head, "BRK,ZZPIPEEQ0001,2025-05-30,99")[0][0] == "NEW"
+    # the broker's own export of that day, a different kind of file
+    export = csv(tmp_path / "h.csv", "symbol,isin,quantity_available,average_price", "X,ZZPIPEEQ0001,99,1")
+    with session_scope("demo") as db:
+        res = preview_file(db, "demo", export, account="BRK", as_of=date(2025, 5, 31))
+        db.rollback()
+    assert res.counts == {"DUPLICATE": 1}
+
+    head = csv_template.ACTION_COLUMNS  # the split 1:2 of 2025-06-01 is saved
+    split = "ZZPIPEEQ0001,SPLIT,{},{},{},"
+    got = rows("e.csv", head, split.format("2025-06-01", 2, 4), split.format("2025-06-01", 1, 3),
+               split.format("2025-09-01", 1, 2), split.format("2025-09-01", 1, 2))  # fmt: skip
+    assert [g[0] for g in got] == ["DUPLICATE", "AMBIGUOUS", "NEW", "DUPLICATE"]
+    assert got[0][1] == "already recorded for 2025-06-01 as 1:2"
+
+
 def test_inbox_scan(tmp_path: Path) -> None:
     inbox, processed = tmp_path / "inbox", tmp_path / "processed"
     (inbox / "USB").mkdir(parents=True)

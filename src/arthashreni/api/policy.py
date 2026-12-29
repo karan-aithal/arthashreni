@@ -106,7 +106,14 @@ def from_statement(_: RequireSession, statement: BankStatement) -> dict[str, Any
         figures = bank.summarise(statement, bank.with_payees(rules, payees))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {"months": figures.months, "proposed": {k: str(v) for k, v in figures.proposed.items()}}
+    with session_scope() as db:
+        saved = {k: pstore.saved_amount(db, k) for k in figures.proposed}
+    same = {k for k, v in figures.proposed.items() if (now := saved[k]) and now[0] == v}
+    return {
+        "months": figures.months,
+        "proposed": {k: str(v) for k, v in figures.proposed.items() if k not in same},
+        "already_saved": sorted(same),
+    }
 
 
 @router.post("/policy/ips/draft", status_code=201)

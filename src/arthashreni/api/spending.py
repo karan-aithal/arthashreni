@@ -124,6 +124,7 @@ def preview(_: RequireSession, statement: StatementBody, chosen: Chosen) -> dict
             "last_day": m.last_day,
             "rows": m.rows,
             "skipped": spending.refusal(stored, chosen.name, m, chosen.card),
+            "replaces": spending.replaces(stored, chosen.name, m),
             "money_in": spending.figure(m.money_in, m, "statement"),
             "spent": spending.figure(spending.spent(m), m, "statement"),
             "not_spent": spending.figure(spending.not_spent(m), m, "statement"),

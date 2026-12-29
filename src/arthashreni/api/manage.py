@@ -217,6 +217,8 @@ def emergency_fund(
     s = bank.savings(statement)
     if s.balance < 0:
         raise HTTPException(422, "the statement ends below zero: this is not a savings account")
+    with session_scope() as db:
+        saved = pstore.saved_amount(db, "emergency_fund_inr")
     fresh = 0 <= (date.today() - s.last).days <= STATEMENT_FRESH_DAYS
 
     def figure(value: Decimal, day: date) -> Measured[Decimal]:
@@ -227,6 +229,9 @@ def emergency_fund(
         {
             "proposed": str(s.balance),
             "certainty": "KNOWN" if fresh else "ASSUMED",
+            "already_saved": saved is not None and saved[0] == s.balance,
+            # a figure entered after the statement ends may come from a newer one
+            "saved_later": saved[1] if saved and saved[0] != s.balance and saved[1] > s.last else None,
             "balance": figure(s.balance, s.last),
             "fixed": [str(a) for a in s.fixed],
             "months": [

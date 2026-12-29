@@ -297,6 +297,15 @@ def set_context(db: Session, name: str, value: Any, certainty: Certainty) -> Non
     )
 
 
+def saved_amount(db: Session, name: str) -> tuple[Decimal, date] | None:
+    """The amount now in use for `name` and the day it was entered."""
+    r = db.execute(
+        text("SELECT value, recorded_at FROM personal_context WHERE field = :f ORDER BY id DESC LIMIT 1"),
+        {"f": name},
+    ).first()
+    return None if r is None else (Decimal(str(r[0])), r[1].astimezone().date())
+
+
 def load_context(db: Session) -> Context:
     rows = db.execute(
         text(
