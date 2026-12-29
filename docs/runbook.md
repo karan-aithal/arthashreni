@@ -84,6 +84,9 @@ but imported with `import file` because they need a password.
 In the web UI (ADR-0036): Transactions page, "Upload a statement". It previews a `.csv` or `.xlsx`; the ledger
 changes only when you press "Add … to the ledger".
 
+Post office recurring deposit (ADR-0042): upload its transaction history (`.xls`) in the same place, whichever account
+is selected. A newer file adds only the new instalments. It is shown at the money paid in, without interest.
+
 Fixing mistakes never edits history:
 
 ```bash

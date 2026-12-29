@@ -157,6 +157,13 @@ def test_fund_bands_must_fit_inside_the_fund_class() -> None:
         fund_ips(AMFI_1=("0.6", "0.7"), AMFI_2=("0.6", "0.7"))
 
 
+def test_a_recurring_deposit_never_gets_extra_money() -> None:
+    ips = IPS(asset_class_bands={"MF": band("0", "0.5"), "RD": band("0.4", "1")}, max_monthly_mix_change=D(1))
+    held = (hold(1, "MF", "90000"), hold(2, "RD", "10000", price_status=Q.ESTIMATED))
+    rec = decide(inp(ips=ips, holdings=held, costs=costs("MF", "RD")))
+    assert "A2" not in buys(rec)
+
+
 def assert_money_adds_up(rec: Recommendation) -> None:
     e = rec.envelope
     assert (

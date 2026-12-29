@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from arthashreni.core.config import Dataset
-from arthashreni.ingestion import cas, console, csv_template, detect, indmoney
+from arthashreni.ingestion import cas, console, csv_template, detect, indmoney, post_office
 from arthashreni.ingestion.common import (
     CORPORATE_ACTION,
     STATEMENT_HOLDING,
@@ -26,13 +26,14 @@ from arthashreni.ingestion.common import (
     ParsedFile,
 )
 from arthashreni.ingestion.tables import MAX_FILE_BYTES
-from arthashreni.ledger.assets import Asset, resolve_asset
+from arthashreni.ledger.assets import Asset, UnknownAsset, add_asset, resolve_asset
 from arthashreni.ledger.fingerprint import with_occurrence
 from arthashreni.ledger.lots import build_lots
 from arthashreni.ledger.models import NewCorporateAction, NewStatementHolding, NewTxn
 from arthashreni.ledger.reconciliation import OpenDifference, open_differences, reconcile_all
 from arthashreni.ledger.repository import (
     account_ids,
+    add_account,
     insert_corporate_action,
     insert_statement_holding,
     insert_transaction,
@@ -85,6 +86,17 @@ def file_sha256(path: Path) -> str:
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ImportRowError(f"{path.name} is larger than {MAX_FILE_BYTES // 1024 // 1024} MB")
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _register_rd(db: Session, dataset: Dataset, ref: str) -> None:
+    """The file names its deposit, so its account and asset are set up from it the first time."""
+    try:
+        resolve_asset(db, dataset, f"TICKER:{ref}")
+    except UnknownAsset:
+        add_asset(db, dataset, asset_class="RD", name=f"Post office recurring deposit {ref[-4:]}",
+                  currency="INR", country="IN", ticker=ref)  # fmt: skip
+    if ref not in account_ids(db):
+        add_account(db, platform="OTHER", account_kind="BANK", label=ref, folio_or_ref_masked=f"X{ref[-4:]}")
 
 
 def _parse(
@@ -147,7 +159,11 @@ def preview_file(
             "NEEDS_INPUT", f"{path.name}: CAS PDFs need their password (entered per import, never stored)"
         )
 
-    parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of, password)
+    if kind == detect.PO_RD and (rd := post_office.read_rd(path)):
+        _register_rd(db, dataset, rd.ref)
+        parsed = post_office.parse_rd(rd, DbResolver(db, dataset), path.name)
+    else:
+        parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of, password)
     _fingerprint_and_flag_duplicates(db, parsed)
     _flag_confirmed_by_hand(db, parsed)
     blocking = list(parsed.blocking)

@@ -41,7 +41,7 @@ class ScanItem:
 def _disclosure(path: Path, rel: str, imports: Path) -> ScanItem | None:
     """Holdings CSVs for the listed schemes in a fund-house workbook; None if it is not one of those."""
     suffix = path.suffix.lower()
-    if suffix not in {".xlsx", ".xls", ".zip"} or (suffix == ".xlsx" and detect_format(path)):
+    if suffix not in {".xlsx", ".xls", ".zip"} or detect_format(path):
         return None
     listed = imports / SCHEMES_FILE
     rows = read_table(listed, {"scheme"}) if listed.is_file() else []

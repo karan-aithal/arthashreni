@@ -37,7 +37,7 @@ export function UploadStatement({ accounts, onPreview }: { accounts: string[]; o
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend>Upload a statement</legend>
-        <p>A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx. Rows already in the ledger are skipped.</p>
+        <p>A Zerodha Console tradebook (Coin funds: segment Mutual Funds) or a CSV template, as .csv or .xlsx, or the transaction history of a post office recurring deposit, as .xls (it names its own account, so the choice below is not used). Rows already in the ledger are skipped.</p>
         <label>
           Account
           <select name="account" value={account} onChange={(e) => setAccount(e.target.value)}>
@@ -46,7 +46,7 @@ export function UploadStatement({ accounts, onPreview }: { accounts: string[]; o
         </label>
         <label>
           File
-          <input name="file" type="file" required accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <input name="file" type="file" required accept=".csv,.xlsx,.xls" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         <button type="submit">Preview</button>
       </fieldset>

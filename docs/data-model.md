@@ -22,9 +22,9 @@ Schemas: `ref` (shared, non-personal), `demo` and `real` (identical personal + m
 ## 1. Reference (`ref`)
 
 **assets** — one row per instrument.
-`id, asset_class (EQUITY_IN, EQUITY_US, MF, ETF_IN, ETF_US, GOLD_ETF, SILVER_ETF, SGB, DIGITAL_GOLD, CASH), name, isin NULL, amfi_code NULL, ticker NULL, exchange_mic NULL (XNYS, XNAS, XBOM, XNSE), currency, country, mf_plan (DIRECT, REGULAR) NULL, mf_option (GROWTH, IDCW) NULL, fund_house NULL, sector NULL, theme NULL, fund_category NULL (MF only: EQUITY, HYBRID, DEBT; NULL = unknown, counted as equity; migration 0005), market_cap_bucket NULL, is_sme BOOLEAN DEFAULT false (always false: SME assets are refused), is_demo BOOLEAN NOT NULL (DEMO sees only DEMO assets), regulated BOOLEAN, maturity_date DATE NULL, coupon_rate NUMERIC(12,8) NULL, coupon_frequency_months INT NULL, created_at`.
+`id, asset_class (EQUITY_IN, EQUITY_US, MF, ETF_IN, ETF_US, GOLD_ETF, SILVER_ETF, SGB, DIGITAL_GOLD, CASH, RD), name, isin NULL, amfi_code NULL, ticker NULL, exchange_mic NULL (XNYS, XNAS, XBOM, XNSE), currency, country, mf_plan (DIRECT, REGULAR) NULL, mf_option (GROWTH, IDCW) NULL, fund_house NULL, sector NULL, theme NULL, fund_category NULL (MF only: EQUITY, HYBRID, DEBT; NULL = unknown, counted as equity; migration 0005), market_cap_bucket NULL, is_sme BOOLEAN DEFAULT false (always false: SME assets are refused), is_demo BOOLEAN NOT NULL (DEMO sees only DEMO assets), regulated BOOLEAN, maturity_date DATE NULL, coupon_rate NUMERIC(12,8) NULL, coupon_frequency_months INT NULL, created_at`.
 SME assets (`is_sme = true`) are outside the investment universe: policy never allocates to them and IPO eligibility is always false (ADR-0021). SGB rows use the maturity/coupon fields (ADR-0020).
-Unique: `isin`, `amfi_code`, `(ticker, exchange_mic)` where not null.
+Unique: `isin`, `amfi_code`, `(ticker, exchange_mic)` where not null. An `RD` row keeps its reference (`RD-<last four digits>`) in `ticker` with no exchange (migration 0010, ADR-0042).
 
 **asset_identifier_map** — deferred. `ref.assets` carries `isin`, `amfi_code`, `ticker` + `exchange_mic` (each unique). A history table is added when an identifier actually changes.
 

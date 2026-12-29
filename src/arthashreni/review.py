@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from arthashreni.analytics.benchmarks import BENCHMARKS, benchmark_for
 from arthashreni.analytics.series import Series, compare_to_benchmark, correlation
+from arthashreni.core.classify import AT_COST_CLASSES
 from arthashreni.core.config import PROJECT_ROOT, Dataset
 from arthashreni.db.as_of import fx_as_of, price_series
 from arthashreni.dq.confidence import Confidence, ConfidenceInput, confidence
@@ -170,7 +171,11 @@ def run_risk(
     values: dict[int, Measured[Decimal]] = {}
     for h in report.holdings:
         values.setdefault(h.position.asset.id, h.value_inr)
-    by_asset = {a_id: price_series(db, a_id, start, day) for a_id in assets}
+    by_asset = {
+        a.id: price_series(db, a.id, start, day)
+        for a in assets.values()
+        if a.asset_class not in AT_COST_CLASSES
+    }
     declines: dict[int, Decline] = {}
     for a_id, series in by_asset.items():
         sig = holding_signal(cfg, a_id, assets[a_id].name, series)
@@ -291,7 +296,8 @@ def monthly_review(
     )
     holdings = tuple(_holdings(db, report, risk, failed))
     costs = load_costs(_costs_path(dataset))
-    no_fees = tuple(sorted({(h.platform, h.asset_class) for h in holdings} - costs.keys()))
+    charged = {(h.platform, h.asset_class) for h in holdings if h.asset_class not in AT_COST_CLASSES}
+    no_fees = tuple(sorted(charged - costs.keys()))
     rec = decide(
         DecisionInput(
             period=period, today=today, dataset=dataset.upper(), opening_budget_inr=budget[1],

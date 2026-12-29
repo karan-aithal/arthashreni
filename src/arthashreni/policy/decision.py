@@ -17,7 +17,7 @@ from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from arthashreni.core.classify import is_risk_money
+from arthashreni.core.classify import AT_COST_CLASSES, is_risk_money
 from arthashreni.dq.confidence import ConfidenceLevel
 from arthashreni.dq.measured import QualityStatus, exact
 from arthashreni.policy.context import Context, Liquidity, Verdict, liquidity
@@ -278,6 +278,8 @@ def _exclusions(h: Holding, inp: DecisionInput, ips: IPS, liq: Liquidity) -> lis
     out: list[str] = []
     if h.price_status in BAD_DATA:
         out.append(f"insufficient evidence: the price is {h.price_status.value}")
+    if h.asset_class in AT_COST_CLASSES:
+        out.append("it takes its own fixed instalments, no extra money")
     out += list(h.risk_veto)
     if h.thesis_failed:
         out.append("the investor flagged the thesis as failed")

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from arthashreni.ingestion.bank import StatementError
+from arthashreni.ingestion.post_office import read_rd
 from arthashreni.ingestion.tables import peek_headers
 
 CAS_PDF = "CAS_PDF"
@@ -11,6 +13,7 @@ HOLDINGS = "CSV_HOLDINGS"
 ZERODHA_TRADEBOOK = "ZERODHA_TRADEBOOK"
 ZERODHA_HOLDINGS = "ZERODHA_HOLDINGS"
 INDMONEY = "INDMONEY"
+PO_RD = "PO_RD"
 
 # Needs an account chosen by the investor because the file itself does not name one.
 NEEDS_ACCOUNT = {ZERODHA_TRADEBOOK, ZERODHA_HOLDINGS, INDMONEY}
@@ -29,6 +32,11 @@ def detect_format(path: Path) -> str | None:
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         return CAS_PDF
+    if suffix == ".xls":
+        try:
+            return PO_RD if read_rd(path) else None
+        except StatementError:
+            return None
     if suffix not in {".csv", ".xlsx"}:
         return None
     headers = peek_headers(path)
