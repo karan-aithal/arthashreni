@@ -1,6 +1,6 @@
 # ADR-0055: The newest FBIL rate from RBI's home page
 
-Status: Proposed, 2026-12-31. The investor asked for the rates to be fetched automatically. Changes no Part A invariant. Extends ADR-0016.
+Status: Accepted, 2026-12-31. The investor asked for the rates to be fetched automatically. Changes no Part A invariant. Extends ADR-0016.
 
 ## Context
 The FBIL reference rate comes through the Frankfurter mirror and was a week old on 2026-12-30. FBIL's own public data ended on the same day as the mirror, so fetching it from FBIL directly gains nothing. RBI's home page printed the rate of 2026-12-30, with its date and FBIL named as the source.
