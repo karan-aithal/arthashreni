@@ -338,7 +338,7 @@
       "calls_today": 0,
       "consented": false,
       "daily_quota": null,
-      "enabled": false,
+      "enabled": true,
       "freshness": null,
       "freshness_note": null,
       "id": "indmoney_stmt",
@@ -347,7 +347,7 @@
       "latest_valid_at": null,
       "name": "INDmoney statement prices",
       "pending_quarantine": 0,
-      "state": "not_automated"
+      "state": "no_data"
     },
     {
       "calls_today": 0,

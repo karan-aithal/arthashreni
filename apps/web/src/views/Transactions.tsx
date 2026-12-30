@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { ReviewImport, UploadStatement } from "@/components/ImportStatement";
 import { Num } from "@/components/M";
-import { UsStocksSetup } from "@/components/UsStocksSetup";
 import type { Imports, Transactions } from "@/lib/types";
 
 export function TransactionsView({
@@ -18,7 +17,6 @@ export function TransactionsView({
       <h1>Transactions and imports</h1>
       <UploadStatement accounts={accounts} onPreview={(id) => { setOpen(id); onChange(); }} />
       <UploadStatement kind="indmoney" onPreview={(id) => { setOpen(id); onChange(); }} />
-      <UsStocksSetup />
       <UploadStatement kind="cas" onPreview={(id) => { setOpen(id); onChange(); }} />
       <UploadStatement kind="deposit" onPreview={(id) => { setOpen(id); onChange(); }} />
       <p>Bank and credit card statements are read on the <Link href="/spending">Spending page</Link>.</p>

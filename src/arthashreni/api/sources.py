@@ -4,7 +4,6 @@ Fetching now and resolving quarantined items are in api/manage.py (ADR-0041).
 """
 
 import threading
-from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
@@ -16,8 +15,7 @@ from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.dq.health import source_health
 from arthashreni.dq.store import list_quarantine
-from arthashreni.ingestion.sources.ingest import backfill_fx, backfill_nav
-from arthashreni.ingestion.sources.runner import RunResult
+from arthashreni.ingestion.sources.ingest import backfill_nav
 
 router = APIRouter(tags=["data quality"])
 # ponytail: per-process lock; a CLI backfill running at the same time is not guarded
@@ -81,23 +79,10 @@ def quarantine_queue(_: RequireSession, pending_only: bool = True) -> list[dict[
 @router.post("/sources/amfi-history/backfill")
 def amfi_history_backfill(_: RequireSession) -> list[RunOut]:
     """Fetch public NAV history for the held funds. Consent and data-quality checks apply as in the CLI."""
-    return _backfill(lambda: backfill_nav(get_settings().dataset, date.today()))
-
-
-@router.post("/sources/usd-inr/backfill")
-def usd_inr_backfill(_: RequireSession, since: date) -> list[RunOut]:
-    """Fetch past USD/INR reference rates for older US trades (ADR-0050). Only the dates are sent."""
-    today = date.today()
-    if not date(2000, 1, 1) <= since <= today:
-        raise HTTPException(422, "choose a start date between 2000 and today")
-    return _backfill(lambda: backfill_fx(get_settings().dataset, today, since))
-
-
-def _backfill(fetch: Callable[[], list[RunResult]]) -> list[RunOut]:
     if not _backfill_lock.acquire(blocking=False):
-        raise HTTPException(409, "a history fetch is already running")
+        raise HTTPException(409, "a NAV history fetch is already running")
     try:
-        results = fetch()
+        results = backfill_nav(get_settings().dataset, date.today())
     finally:
         _backfill_lock.release()
     return [

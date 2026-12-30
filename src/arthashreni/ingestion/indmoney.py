@@ -8,6 +8,7 @@ named as such.
 `SAMPLE_HEADER`.
 """
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -88,7 +89,7 @@ def parse_statement(path: Path, resolver: Resolver, account: str) -> ParsedFile:
 # ---- the real reports ------------------------------------------------------------------------------------
 
 TRADES_REQUIRED = {"trade_date", "ticker", "side", "quantity", "price", "amount", "commission", "status"}
-HOLDINGS_REQUIRED = {"symbol", "quantity", "cost_price", "invested_value", "market_price"}
+HOLDINGS_REQUIRED = {"symbol", "quantity", "cost_price", "invested_value", "market_price", "market_value"}
 _SIDES = {"BUY": TxnType.BUY, "SELL": TxnType.SELL}
 CENT = Decimal("0.01")
 
@@ -169,22 +170,97 @@ def parse_trades(path: Path, resolver: Resolver, account: str) -> ParsedFile:
 
 
 def parse_holdings(path: Path, resolver: Resolver, account: str) -> ParsedFile:
-    """Units to reconcile the ledger with. The average cost is not imported: the ledger works out its own."""
+    """Units to reconcile the ledger with, and the market price of each stock (ADR-0051). The average cost is
+    not imported: the ledger works out its own."""
     out = ParsedFile("INDMONEY")
     as_of: date = parse_date(read_labels(path, HOLDINGS_REQUIRED).get("as_of_date", ""))
     out.period_end = as_of
     rows = [r for r in read_table(path, HOLDINGS_REQUIRED) if r["quantity"]]
+    if any(r["market_price"] for r in rows):
+        out.warnings.append(
+            f"Adding this report also saves its market prices for {as_of}. They value these stocks until a "
+            "newer price is known, and are marked estimated: the report gives no time of day."
+        )
     for i, raw in enumerate(rows, start=1):
 
         def build(r: dict[str, str] = raw) -> tuple[tuple[object, ...], BaseModel]:
+            units, price = need_decimal(r["quantity"], "quantity"), parse_decimal(r["market_price"])
+            if price is not None:
+                value = need_decimal(r["market_value"], "market value")
+                if abs(units * price - value) > CENT:
+                    raise ImportRowError(f"quantity x price = {units * price:.4f}, the report says {value}")
             holding = NewStatementHolding(
                 account_id=resolver.account(account),
                 asset_id=resolver.asset(f"TICKER:{r['symbol'].strip().upper()}").id,
                 as_of=as_of,
-                units=q8(need_decimal(r["quantity"], "quantity")),
+                units=q8(units),
                 source_document=path.name,
+                price=price,
             )
             return ("INDMONEY_HOLDINGS", account, holding.asset_id, as_of), holding
 
         out.rows.append(make_row(i, STATEMENT_HOLDING, dict(raw), build))
     return out
+
+
+def names(path: Path, trades: bool) -> dict[str, str]:
+    """Ticker -> name of every stock in a report. The Trades Report has no names."""
+    if trades:
+        return {
+            t: t
+            for r in read_table(path, TRADES_REQUIRED)
+            if r["side"] and (t := r["ticker"].strip().upper())
+        }
+    return {
+        r["symbol"].strip().upper(): " ".join(r["name"].split())
+        for r in read_table(path, HOLDINGS_REQUIRED)
+        if r["quantity"]
+    }
+
+
+# ---- the tax report --------------------------------------------------------------------------------------
+
+TAX_SHEET = "Schedule FA"
+TAX_REQUIRED = {
+    "name_of_the_entity", "date_of_acquiring_interest", "initial_value_of_investment", "closing_balance",
+    "total_gross_proceeds_from_sale_or_redemption_of_investment_during_the_period",
+}  # fmt: skip
+
+
+@dataclass(frozen=True)
+class TaxLot:
+    name: str
+    day: date
+    cost_inr: Decimal
+    year_end: Decimal  # INR
+    sold: bool
+
+
+def read_tax_lots(path: Path) -> list[TaxLot]:
+    """The purchases Schedule FA lists: every foreign share held during the calendar year."""
+    out = []
+    for r in read_table(path, TAX_REQUIRED, sheet=TAX_SHEET):
+        if not r["date_of_acquiring_interest"]:
+            continue  # the disclaimer
+        sold = need_decimal(
+            r["total_gross_proceeds_from_sale_or_redemption_of_investment_during_the_period"], "sale proceeds"
+        )
+        out.append(
+            TaxLot(
+                r["name_of_the_entity"],
+                parse_date(r["date_of_acquiring_interest"]),
+                need_decimal(r["initial_value_of_investment"], "initial value"),
+                need_decimal(r["closing_balance"], "closing balance"),
+                sold != 0,
+            )
+        )
+    return sorted(out, key=lambda x: x.day)
+
+
+def first_day(path: Path, tax: bool) -> date | None:
+    """The earliest day a report needs a USD/INR rate for."""
+    if tax:
+        return min((x.day for x in read_tax_lots(path)), default=None)
+    return min(
+        (parse_date(r["trade_date"]) for r in read_table(path, TRADES_REQUIRED) if r["ticker"]), default=None
+    )

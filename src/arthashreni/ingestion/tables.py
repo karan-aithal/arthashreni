@@ -27,7 +27,7 @@ def _cell(v: object) -> str:
     return str(v).strip()
 
 
-def _raw_rows(path: Path) -> Iterable[Sequence[object]]:
+def _raw_rows(path: Path, sheet: str | None = None) -> Iterable[Sequence[object]]:
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ValueError(f"{path.name} is larger than {MAX_FILE_BYTES // 1024 // 1024} MB")
     suffix = path.suffix.lower()
@@ -37,9 +37,11 @@ def _raw_rows(path: Path) -> Iterable[Sequence[object]]:
     elif suffix == ".xlsx":
         wb = load_workbook(path, read_only=True, data_only=True)
         try:
-            sheet = wb.worksheets[0]
-            sheet.reset_dimensions()  # Zerodha Console declares its sheets as A1 only, which hides every row
-            yield from sheet.iter_rows(values_only=True)
+            if sheet is not None and sheet not in wb.sheetnames:
+                raise ValueError(f"{path.name}: no sheet {sheet!r}")
+            ws = wb.worksheets[0] if sheet is None else wb[sheet]
+            ws.reset_dimensions()  # Zerodha Console declares its sheets as A1 only, which hides every row
+            yield from ws.iter_rows(values_only=True)
         finally:
             wb.close()
     else:
@@ -56,11 +58,11 @@ def peek_headers(path: Path) -> set[str]:
     return found
 
 
-def read_table(path: Path, required: set[str]) -> list[Row]:
+def read_table(path: Path, required: set[str], sheet: str | None = None) -> list[Row]:
     """Rows after the first line that contains all `required` headers. Empty lines are skipped."""
     header: list[str] | None = None
     out: list[Row] = []
-    for i, row in enumerate(_raw_rows(path)):
+    for i, row in enumerate(_raw_rows(path, sheet)):
         if header is None:
             if i >= HEADER_SCAN_ROWS:
                 break

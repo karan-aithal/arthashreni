@@ -32,7 +32,8 @@ def _stamp(d: date) -> datetime:
 def _market(asset_class: str, mic: str | None) -> Market:
     if asset_class == "MF":
         return "AMFI"
-    if mic in ("XNYS", "XNAS"):
+    # both US exchanges keep the same trading days, so a US stock without a known exchange is no problem
+    if mic in ("XNYS", "XNAS") or (mic is None and asset_class in ("EQUITY_US", "ETF_US")):
         return "XNYS"
     if mic in ("XNSE", "XBOM"):
         return "XBOM"
@@ -110,6 +111,17 @@ def price_as_of(
     ).one_or_none()
     if row is None:
         return missing(_stamp(valid_at), "no price observation")
+    # units after a split times a price from before it would be a wrong value, so there is none (ADR-0051)
+    split = db.execute(
+        text(
+            """SELECT max(ex_date) FROM corporate_actions WHERE asset_id = :a AND action_type IN ('SPLIT', 'BONUS')
+               AND ex_date > :p AND ex_date <= :v"""
+        ),
+        {"a": asset_id, "p": row.valid_at, "v": valid_at},
+    ).scalar()
+    if split is not None:
+        note = f"the latest price ({row.valid_at}) is from before the split or bonus of {split}"
+        return missing(_stamp(valid_at), note)
     market = _market(asset[0], asset[1])
     observed = observed_for(db, market, None, valid_at, known_at)
     return _label(

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from arthashreni.core.config import Dataset
 from arthashreni.db.as_of import valuation_fx_typed
-from arthashreni.ingestion import cas, console, csv_template, detect, indmoney, post_office
+from arthashreni.ingestion import cas, console, csv_template, detect, indmoney, indmoney_gaps, post_office
 from arthashreni.ingestion.common import (
     CORPORATE_ACTION,
     STATEMENT_HOLDING,
@@ -30,6 +30,7 @@ from arthashreni.ingestion.common import (
     ParsedFile,
     ParsedRow,
 )
+from arthashreni.ingestion.sources.runner import store_statement_price
 from arthashreni.ingestion.tables import MAX_FILE_BYTES
 from arthashreni.ledger.assets import Asset, UnknownAsset, add_asset, resolve_asset
 from arthashreni.ledger.fingerprint import with_occurrence
@@ -74,7 +75,8 @@ class DbResolver:
         m, rate_type = valuation_fx_typed(self._db, day)
         if m.value is None or m.as_of is None or (day - m.as_of.date()).days > MAX_RATE_AGE_DAYS:
             raise ImportRowError(
-                f"no USD/INR rate stored for {day}: fetch or import the rates first, then upload again"
+                f"no USD/INR rate stored for {day}. Uploading fetches it: see the source on the Data "
+                "Quality page, then upload again"
             )
         return m.value, rate_type
 
@@ -218,7 +220,7 @@ def preview_file(
     kind = detect.detect_format(path)
     if kind is None:
         return PreviewResult("NEEDS_INPUT", f"{path.name}: unrecognised file format")
-    if kind in (detect.INDMONEY_TRADES, detect.INDMONEY_HOLDINGS):
+    if kind in detect.INDMONEY_REPORTS:
         account = _indmoney_account(db, account)
         if account is None:
             return PreviewResult("NEEDS_INPUT", f"{path.name}: choose which INDmoney account with --account")
@@ -241,8 +243,18 @@ def preview_file(
         data = cas.read_cas(path, password)
         _register_cas(db, dataset, data)
         parsed = cas.parse_cas(data, DbResolver(db, dataset), path.name)
+    elif kind == detect.INDMONEY_TAX:
+        assert account is not None
+        parsed = indmoney_gaps.parse_tax_report(db, path, DbResolver(db, dataset), account)
     else:
+        if kind in detect.INDMONEY_REPORTS:
+            names = indmoney.names(path, trades=kind == detect.INDMONEY_TRADES)
+            indmoney_gaps.register(db, dataset, names)
         parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of)
+        if kind == detect.INDMONEY_HOLDINGS and account is not None:
+            indmoney_gaps.add_splits(db, parsed, account_ids(db)[account], path.name)
+        if kind == detect.INDMONEY_TRADES:
+            indmoney_gaps.flag_worked_out(db, parsed)
     _fingerprint_and_flag_duplicates(db, parsed)
     _flag_content(db, parsed.source_kind, parsed.rows)
     _flag_confirmed_by_hand(db, parsed)
@@ -270,17 +282,16 @@ def preview_file(
                parse_status, reject_reason)
            VALUES (:b, :n, :k, CAST(:raw AS jsonb), CAST(:cand AS jsonb), :fp, :st, :why)"""
     )
-    db.execute(
-        insert_raw,
-        [
+    raw_rows = [
             {
                 "b": batch_id, "n": r.row_no, "k": r.item_kind, "raw": json.dumps(r.raw, default=str),
                 "cand": r.candidate.model_dump_json() if r.candidate else None,
                 "fp": r.fingerprint, "st": r.status, "why": r.reason,
             }
             for r in parsed.rows
-        ],
-    )  # fmt: skip
+    ]  # fmt: skip
+    if raw_rows:
+        db.execute(insert_raw, raw_rows)
     rows = [
         {"row_no": r.row_no, "kind": r.item_kind, "status": r.status, "reason": r.reason or ""}
         for r in parsed.rows
@@ -579,9 +590,10 @@ def commit_batch(db: Session, batch_id: int, *, accept_skipped: bool = False) ->
                 db, NewCorporateAction.model_validate(candidate), fp=fp, import_batch_id=batch_id
             )
         else:
-            new_id = insert_statement_holding(
-                db, NewStatementHolding.model_validate(candidate), fp=fp, import_batch_id=batch_id
-            )
+            holding = NewStatementHolding.model_validate(candidate)
+            new_id = insert_statement_holding(db, holding, fp=fp, import_batch_id=batch_id)
+            if holding.price is not None:
+                store_statement_price(db, holding.asset_id, holding.as_of, holding.price, batch_id)
         inserted[kind] += 1 if new_id is not None else 0
 
     rebuild_lots(db)  # raises on an impossible ledger; the caller's transaction rolls back
