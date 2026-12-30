@@ -29,9 +29,9 @@ from arthashreni.ingestion.common import (
 )
 from arthashreni.ingestion.indmoney import TaxLot, read_tax_lots
 from arthashreni.ledger.assets import UnknownAsset, add_asset, resolve_asset
-from arthashreni.ledger.models import NewCorporateAction, NewStatementHolding
+from arthashreni.ledger.models import NewCorporateAction, NewStatementHolding, NewTxn
 from arthashreni.ledger.repository import current_book, load_effective
-from arthashreni.ledger.types import DISPOSING, ZERO, ActionType, TxnType, q8
+from arthashreni.ledger.types import ACQUIRING, DISPOSING, ZERO, ActionType, TxnType, q8
 
 UNIT = Decimal("0.00000001")  # the ledger's last decimal: each lot may be off by one
 MAX_SPLIT = 100
@@ -270,3 +270,23 @@ def flag_worked_out(db: Session, parsed: ParsedFile) -> None:
         if r.status == "NEW" and asset in last and day is not None and day <= last[asset]:
             r.status = "AMBIGUOUS"
             r.reason = "this period of the stock is already in the ledger, worked out from the tax report"
+
+
+def note_unbought(db: Session, parsed: ParsedFile) -> None:
+    """A dividend on a stock the ledger had not bought by then shows that earlier purchases are missing."""
+    bought: dict[int, date] = {}
+    for t in load_effective(db):
+        if t.asset_id is not None and t.effective_type in ACQUIRING:
+            bought[t.asset_id] = min(t.trade_date, bought.get(t.asset_id, t.trade_date))
+    early = {
+        r.raw["symbol"]
+        for r in parsed.rows
+        if isinstance(c := r.candidate, NewTxn)
+        and c.asset_id is not None
+        and c.trade_date <= bought.get(c.asset_id, c.trade_date)
+    }
+    if early:
+        parsed.warnings.append(
+            f"Paid before the first purchase in the ledger: {', '.join(sorted(early))}. "
+            "Earlier purchases of these stocks are missing, so their return is too high until they are added."
+        )

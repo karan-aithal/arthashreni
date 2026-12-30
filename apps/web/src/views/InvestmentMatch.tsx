@@ -26,7 +26,7 @@ export function InvestmentMatch({ v }: { v: Spending["investments"] }) {
           </tbody>
         </table></div>
       )}
-      <p>A payment matches a purchase on the same platform within 10 days and 1% of the amount. &quot;Not in your portfolio&quot; usually means that the platform&apos;s statement is not uploaded yet; it can also be a failed order whose money came back.</p>
+      <p>A payment matches a purchase, or a deposit to the platform&apos;s balance, on the same platform within 10 days and 1% of the amount. &quot;Not in your portfolio&quot; usually means that the platform&apos;s statement is not uploaded yet; it can also be a failed order whose money came back.</p>
       {v.unchecked > 0 && <p>{v.unchecked} purchase(s) could not be checked, because no complete bank statement covers their dates.</p>}
     </section>
   );

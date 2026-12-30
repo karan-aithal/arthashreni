@@ -61,11 +61,9 @@ RATE_MARGIN = timedelta(days=5)  # as old as a rate may be (ADR-0050)
 
 
 def _fetch_old_rates(path: Path, kind: str | None) -> None:
-    """Fetch the USD/INR rates a US report needs, from its first purchase on (ADR-0052). Only dates are sent,
+    """Fetch the USD/INR rates a US report needs, from its first day on (ADR-0052). Only dates are sent,
     and only to the consented source. Without a rate the preview says which day lacks one."""
-    if kind not in (detect.INDMONEY_TRADES, detect.INDMONEY_TAX):
-        return
-    first, today = indmoney.first_day(path, tax=kind == detect.INDMONEY_TAX), date.today()
+    first, today = indmoney.first_day(path, kind), date.today()
     if first is None or first > today:
         return
     with session_scope() as db:
@@ -100,7 +98,9 @@ def preview(
             kind = detect.detect_format(path)
             if only == "indmoney" and kind not in detect.INDMONEY_REPORTS:
                 raise HTTPException(
-                    422, "this is not an INDmoney Trades Report, Holdings Report or US stocks tax report"
+                    422,
+                    "this is not an INDmoney Trades, Holdings, Dividend, Deposit and Withdrawal or US stocks "
+                    "tax report",
                 )
             _fetch_old_rates(path, kind)
             with session_scope() as db:

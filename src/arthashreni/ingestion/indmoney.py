@@ -4,6 +4,9 @@
 ADR-0050). The Trades Report gives no rupee rate, so the stored reference rate of the trade day is used and
 named as such.
 
+`parse_dividends` and `parse_deposits` read the Dividends and the Deposit and Withdrawal (LRS) Reports
+(ADR-0053).
+
 `parse_statement` reads this project's own sample layout, kept for entries typed by hand. Its columns are in
 `SAMPLE_HEADER`.
 """
@@ -15,6 +18,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from arthashreni.ingestion import detect
 from arthashreni.ingestion.build import build_txn
 from arthashreni.ingestion.common import (
     STATEMENT_HOLDING,
@@ -22,6 +26,7 @@ from arthashreni.ingestion.common import (
     ImportRowError,
     NeedsReview,
     ParsedFile,
+    ParsedRow,
     Resolver,
     make_row,
     need_decimal,
@@ -163,10 +168,7 @@ def parse_trades(path: Path, resolver: Resolver, account: str) -> ParsedFile:
             )
 
         out.rows.append(make_row(i, TRANSACTION, dict(raw), build))
-    days = [r.candidate.trade_date for r in out.rows if isinstance(r.candidate, NewTxn)]
-    if days:
-        out.period_start, out.period_end = min(days), max(days)
-    return out
+    return _period(out)
 
 
 def parse_holdings(path: Path, resolver: Resolver, account: str) -> ParsedFile:
@@ -203,18 +205,128 @@ def parse_holdings(path: Path, resolver: Resolver, account: str) -> ParsedFile:
     return out
 
 
-def names(path: Path, trades: bool) -> dict[str, str]:
-    """Ticker -> name of every stock in a report. The Trades Report has no names."""
-    if trades:
+# ---- dividends and deposits (ADR-0053) -------------------------------------------------------------------
+
+DIVIDENDS_REQUIRED = {"symbol", "name", "date_of_credit", "gross_dividend", "tax_withheld", "net_dividend"}
+DEPOSITS_REQUIRED = {
+    "transaction_date", "money_movement", "inr_amount", "gst_charged", "tcs_charged_indicative",
+    "bank_fixed_fee", "exchange_rate", "usd_amount",
+}  # fmt: skip
+
+
+def _period(out: ParsedFile) -> ParsedFile:
+    days = [r.candidate.trade_date for r in out.rows if isinstance(r.candidate, NewTxn)]
+    if days:
+        out.period_start, out.period_end = min(days), max(days)
+    return out
+
+
+def parse_dividends(path: Path, resolver: Resolver, account: str) -> ParsedFile:
+    """Each dividend as it reached the INDmoney balance: net cash, with the US tax withheld beside it."""
+    out = ParsedFile("INDMONEY")
+    out.warnings.append(
+        "The report has no rupee rate: rupee values use the stored reference rate of the day of credit."
+    )
+    rows = [r for r in read_table(path, DIVIDENDS_REQUIRED) if r["date_of_credit"]]
+    for i, raw in enumerate(rows, start=1):
+
+        def build(r: dict[str, str] = raw) -> tuple[tuple[object, ...], BaseModel]:
+            gross, tax = need_decimal(r["gross_dividend"], "gross"), need_decimal(r["tax_withheld"], "tax")
+            net = need_decimal(r["net_dividend"], "net")
+            if abs(gross - tax - net) > CENT:  # each figure is rounded to a cent on its own
+                raise ImportRowError(f"gross {gross} less tax {tax} is not the net {net}")
+            day = parse_date(r["date_of_credit"])
+            asset_ref = f"TICKER:{r['symbol'].strip().upper()}"
+            resolver.asset(asset_ref)
+            rate, rate_type = resolver.usd_inr(day)
+            return build_txn(
+                resolver, source_kind="INDMONEY", source_document=path.name, account=account,
+                asset_ref=asset_ref, type_name=TxnType.DIVIDEND, trade_date=day, currency="USD",
+                fx_rate=rate, fx_rate_type=rate_type, taxes=tax, net_cash_orig=net,
+            )  # fmt: skip
+
+        out.rows.append(make_row(i, TRANSACTION, dict(raw), build))
+    return _period(out)
+
+
+def parse_deposits(path: Path, resolver: Resolver, account: str) -> ParsedFile:
+    """Rupees sent to INDmoney. Three rows each: the deposit as it left the bank, the GST, and the dollars
+    bought with the rest at the rate INDmoney charged."""
+    out = ParsedFile("INDMONEY")
+    rows = [r for r in read_table(path, DEPOSITS_REQUIRED) if r["money_movement"]]
+    printed = read_labels(path, DEPOSITS_REQUIRED)
+    for label, column in (
+        ("total_funds_converted_inr", "inr_amount"),
+        ("total_gst_paid_inr", "gst_charged"),
+        ("total_funds_usd", "usd_amount"),
+    ):
+        found = sum((parse_decimal(r[column]) or ZERO for r in rows), ZERO)
+        # with a withdrawal the totals may be sums or differences; such a row waits for the investor anyway
+        if all(r["money_movement"].strip().upper() == "DEPOSIT" for r in rows):
+            stated = need_decimal(printed.get(label), label)
+            if abs(stated - found) > CENT:
+                out.blocking.append(f"the report states {label} {stated}, its rows give {found}")
+
+    for raw in rows:
+
+        def add(
+            kind: TxnType, currency: str, orig: Decimal, inr: Decimal, rate: Decimal | None = None,
+            r: dict[str, str] = raw,
+        ) -> None:  # fmt: skip
+            def build() -> tuple[tuple[object, ...], BaseModel]:
+                return build_txn(
+                    resolver, source_kind="INDMONEY", source_document=path.name, account=account,
+                    asset_ref=None, type_name=kind, trade_date=parse_date(r["transaction_date"]),
+                    currency=currency, fx_rate=rate, fx_rate_type="BROKER_ACTUAL" if rate else None,
+                    net_cash_orig=orig, net_cash_inr=inr,
+                )  # fmt: skip
+
+            out.rows.append(make_row(len(out.rows) + 1, TRANSACTION, dict(r), build))
+
+        try:
+            inr, gst, rate, usd = _deposit(raw)
+        except (ImportRowError, NeedsReview) as exc:
+            status = "AMBIGUOUS" if isinstance(exc, NeedsReview) else "REJECTED"
+            row = ParsedRow(len(out.rows) + 1, TRANSACTION, dict(raw), status=status, reason=str(exc))
+            out.rows.append(row)
+            continue
+        add(TxnType.DEPOSIT, "INR", inr, inr)
+        if gst:
+            add(TxnType.TAX, "INR", -gst, -gst)
+        add(TxnType.FX_CONVERSION, "USD", usd, inr - gst, rate)
+    return _period(out)
+
+
+def _deposit(r: dict[str, str]) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """(rupees sent, GST, rate, dollars) of one deposit whose figures agree."""
+    if r["money_movement"].strip().upper() != "DEPOSIT":
+        raise NeedsReview(f"{r['money_movement']!r}: only deposits are read so far")
+    if parse_decimal(r["tcs_charged_indicative"]) or parse_decimal(r["bank_fixed_fee"]):
+        raise NeedsReview("TCS or a bank fee was charged: how the report counts it is not known yet")
+    inr, gst = need_decimal(r["inr_amount"], "INR amount"), parse_decimal(r["gst_charged"]) or ZERO
+    rate, usd = need_decimal(r["exchange_rate"], "exchange rate"), need_decimal(r["usd_amount"], "USD amount")
+    if min(inr, rate, usd) <= 0 or not ZERO <= gst < inr:
+        raise ImportRowError("a deposit needs positive amounts, and GST below the amount sent")
+    if abs((inr - gst) / rate - usd) > CENT:
+        raise ImportRowError(f"{inr} less GST {gst} at {rate} is ${(inr - gst) / rate:.2f}, not ${usd}")
+    return inr, gst, rate, usd
+
+
+def names(path: Path, kind: str) -> dict[str, str]:
+    """Ticker -> name of every stock in a report. The Trades Report has no names, the deposits no stocks."""
+    if kind == detect.INDMONEY_DEPOSITS:
+        return {}
+    if kind == detect.INDMONEY_TRADES:
         return {
             t: t
             for r in read_table(path, TRADES_REQUIRED)
             if r["side"] and (t := r["ticker"].strip().upper())
         }
+    dividends = kind == detect.INDMONEY_DIVIDENDS
     return {
         r["symbol"].strip().upper(): " ".join(r["name"].split())
-        for r in read_table(path, HOLDINGS_REQUIRED)
-        if r["quantity"]
+        for r in read_table(path, DIVIDENDS_REQUIRED if dividends else HOLDINGS_REQUIRED)
+        if r["date_of_credit" if dividends else "quantity"]
     }
 
 
@@ -257,10 +369,14 @@ def read_tax_lots(path: Path) -> list[TaxLot]:
     return sorted(out, key=lambda x: x.day)
 
 
-def first_day(path: Path, tax: bool) -> date | None:
-    """The earliest day a report needs a USD/INR rate for."""
-    if tax:
+def first_day(path: Path, kind: str | None) -> date | None:
+    """The earliest day a report needs a USD/INR rate for. None: it needs none."""
+    if kind == detect.INDMONEY_TAX:
         return min((x.day for x in read_tax_lots(path)), default=None)
-    return min(
-        (parse_date(r["trade_date"]) for r in read_table(path, TRADES_REQUIRED) if r["ticker"]), default=None
-    )
+    if kind == detect.INDMONEY_TRADES:
+        days = [r["trade_date"] for r in read_table(path, TRADES_REQUIRED) if r["ticker"]]
+    elif kind == detect.INDMONEY_DIVIDENDS:
+        days = [d for r in read_table(path, DIVIDENDS_REQUIRED) if (d := r["date_of_credit"])]
+    else:
+        return None
+    return min(map(parse_date, days), default=None)
