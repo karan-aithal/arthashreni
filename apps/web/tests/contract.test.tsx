@@ -46,6 +46,8 @@ const RS = research as unknown as Research;
 const J = jobs as unknown as Jobs;
 const SP = spending as unknown as Spending;
 
+const PLAN = { state: "ok" as const, data: PL };
+
 const isM = (o: unknown): o is M =>
   typeof o === "object" && o !== null && "value" in o && "status" in o && "as_of" in o && "sources" in o;
 
@@ -63,7 +65,7 @@ const cited = S.recommendation.lines.flatMap((l) => l.evidence_ids);
 // The Measured values each page promises to show (everything else in the response is deliberately not on the page).
 const xirr = P.returns.find((r) => r.measure === "XIRR")!.result;
 const required: Record<string, M[]> = {
-  Overview: [P.totals.value_inr, P.totals.cost_inr, P.totals.unrealised_inr, P.totals.unrealised_pct, xirr],
+  Overview: [P.totals.value_inr, P.totals.cost_inr, P.totals.unrealised_inr, P.totals.unrealised_pct, xirr, ...P.allocation.asset_class.map((s) => s.weight)],
   Portfolio: [
     ...P.holdings.flatMap((h) => [h.units, h.price, h.value_inr, h.cost_inr, h.unrealised_inr, h.unrealised_pct]),
     ...P.returns.map((r) => r.result),
@@ -89,8 +91,8 @@ const required: Record<string, M[]> = {
 };
 
 const pages: [string, () => ReactElement][] = [
-  ["Overview", () => <OverviewView portfolio={P} risk={R} review={V} health={H} />],
-  ["Portfolio", () => <PortfolioView p={P} />],
+  ["Overview", () => <OverviewView portfolio={P} risk={R} review={V} health={H} plan={PLAN} />],
+  ["Portfolio", () => <PortfolioView p={P} plan={PLAN} />],
   ["Transactions and Imports", () => <TransactionsView t={T} imports={I} />],
   ["Import Review", () => <ImportReviewView d={ID} />],
   ["Data Quality and Sources", () => <DataQualityView health={H} jobs={J} />],
@@ -156,7 +158,8 @@ describe.each(pages)("%s", (name, view) => {
 describe("page content matches the API", () => {
   it("overview", () => {
     const { getByTestId, container } = render(<OverviewView portfolio={P} risk={R} review={V} health={H} />);
-    expect(getByTestId("risk-level").textContent).toBe(R.level.level);
+    expect(getByTestId("risk-level").dataset.code).toBe(R.level.level);
+    expect(getByTestId("risk-level").textContent).toBe("High risk");
     expect(container.querySelector(`[data-value="${P.totals.value_inr.value}"]`)).not.toBeNull();
   });
   it("says so when no FX rate was used, instead of leaving the name blank", () => {
@@ -169,9 +172,9 @@ describe("page content matches the API", () => {
     const { container } = render(<PortfolioView p={P} />);
     const rows = container.querySelector("table")!.querySelectorAll("tbody tr");
     expect(rows.length).toBe(P.holdings.length);
-    P.holdings.forEach((h, i) => {
-      expect(rows[i].querySelector("th")?.textContent).toBe(h.position.asset.name);
-      expect(rows[i].querySelector(`[data-value="${h.value_inr.value}"]`)).not.toBeNull();
+    P.holdings.forEach((h) => { // sorted by value on the page, so each row is found by its name
+      const row = [...rows].find((r) => r.querySelector("th")?.textContent === h.position.asset.name)!;
+      expect(row.querySelector(`[data-value="${h.value_inr.value}"]`)).not.toBeNull();
     });
   });
   it("compares US purchases with the index fund, says what is left out, and hides when there is nothing", () => {

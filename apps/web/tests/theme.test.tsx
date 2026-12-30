@@ -30,10 +30,11 @@ describe.each([["light", 0], ["dark", 1]] as const)("%s theme contrast", (_, i) 
   it.each(["ink", "muted", "accent", "ok", "warn", "bad", "info"])("%s reads on the page, a panel and a hovered row", (name) => {
     for (const ground of [t("page"), t("panel"), mix(t("ink"), t("panel"), 0.04)]) expect(contrast(t(name), ground)).toBeGreaterThanOrEqual(4.5);
   });
-  it("button text and banner text read, and control edges are visible", () => {
+  it("button text and banner text read, and control edges and bars are visible", () => {
     expect(contrast(t("on-accent"), t("accent"))).toBeGreaterThanOrEqual(4.5);
     for (const b of ["warn", "bad"]) for (const name of ["ink", "accent", "muted"]) expect(contrast(t(name), mix(t(b), t("panel"), 0.07))).toBeGreaterThanOrEqual(4.5);
     for (const ground of ["page", "panel"]) expect(contrast(t("edge"), t(ground))).toBeGreaterThanOrEqual(3);
+    for (const bar of ["fill", "loss"]) for (const ground of ["page", "band"]) expect(contrast(t(bar), t(ground))).toBeGreaterThanOrEqual(3);
   });
 });
 
