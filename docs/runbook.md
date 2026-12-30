@@ -91,7 +91,8 @@ INDmoney US stocks (ADR-0050 to 0052): on the Transactions page, under "US stock
 files in this order: the Trades Report, the Holdings Report, the US stocks tax report. Nothing else is needed: stocks,
 splits and USD/INR rates are set up from the files. Purchases that no file explains stay a difference on the Data
 Quality page and block the monthly review until they are resolved or accepted with a reason. Upload a new Holdings
-Report to refresh the prices, and after a split: an older price is not used across a split.
+Report to refresh the prices, and after a split: an older price is not used across a split. After these, add the
+Dividend Report and the Deposit and Withdrawal Report (ADR-0053), one file per financial year, in any order.
 
 Fixing mistakes never edits history:
 

@@ -15,7 +15,7 @@ const KINDS = {
   broker: { legend: "Investment statement", file: "File", button: "Preview", accept: ".csv,.xlsx",
     about: "A Zerodha Console tradebook (Coin funds: segment Mutual Funds), or a CSV template, as .csv or .xlsx." },
   indmoney: { legend: "US stocks (INDmoney)", file: "INDmoney report", button: "Preview US stocks", accept: ".xlsx",
-    about: "Three INDmoney files, as .xlsx, one at a time and in this order: the Trades Report, the Holdings Report, then the US stocks tax report. Add each to the ledger before you upload the next. Stocks, splits and the public USD/INR rates are set up from the files. Upload a new Holdings Report to refresh the prices." },
+    about: "INDmoney files, as .xlsx, one at a time and in this order: the Trades Report, the Holdings Report, then the US stocks tax report. Add each to the ledger before you upload the next. After these, the Dividend Report and the Deposit and Withdrawal Report, in any order. Stocks, splits and the public USD/INR rates are set up from the files. Upload a new Holdings Report to refresh the prices." },
   cas: { legend: "Mutual fund or demat statement (CAS)", file: "CAS file", button: "Preview CAS", accept: ".pdf",
     about: "The CAS PDF from CAMS or KFintech (choose the detailed one, with transactions), or from NSDL or CDSL (holdings only). The password is used for this one read and is not kept. New folios and funds are added from the file." },
   deposit: { legend: "Post office recurring deposit (RD)", file: "RD file", button: "Preview RD", accept: ".xls",

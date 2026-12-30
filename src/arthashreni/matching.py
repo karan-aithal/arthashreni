@@ -119,7 +119,11 @@ def purchases(
     """Purchases, and money sent to a platform's balance, in accounts of the known platforms."""
     return [
         Purchase(
-            t.id, t.trade_date, platforms[t.account_id], assets.get(t.asset_id or 0, ""), abs(t.net_cash_inr)
+            t.id,
+            t.trade_date,
+            platforms[t.account_id],
+            assets.get(t.asset_id or 0, "Platform balance"),
+            abs(t.net_cash_inr),
         )
         for t in txns
         if t.effective_type in (TxnType.BUY, TxnType.SIP, TxnType.DEPOSIT)

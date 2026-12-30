@@ -242,7 +242,7 @@ def test_a_price_from_before_a_split_is_not_used_after_it(client: TestClient, tm
 def test_only_the_three_reports_are_taken_there(client: TestClient, tmp_path: Path) -> None:  # noqa: F811
     other = book(tmp_path / "x.xlsx", [["asset_ref", "txn_type", "trade_date"], ["A", "BUY", "2026-01-01"]])
     r = send(client, other, only="indmoney")
-    assert r.status_code == 422 and "not an INDmoney Trades Report" in r.text
+    assert r.status_code == 422 and "not an INDmoney Trades" in r.text
     assert "not an INDmoney" not in send(client, other).text  # the other form still reads other files
     assert client.post("/assets/load", content=b"x").status_code == 404
     no_sheet = book(tmp_path / "y.xlsx", [["Client PAN:"], ["Financial Year:"], ["US Stocks Summary"]])

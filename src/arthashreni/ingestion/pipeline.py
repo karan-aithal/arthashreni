@@ -194,6 +194,10 @@ def _parse(
         return indmoney.parse_trades(path, resolver, account)
     if kind == detect.INDMONEY_HOLDINGS:
         return indmoney.parse_holdings(path, resolver, account)
+    if kind == detect.INDMONEY_DIVIDENDS:
+        return indmoney.parse_dividends(path, resolver, account)
+    if kind == detect.INDMONEY_DEPOSITS:
+        return indmoney.parse_deposits(path, resolver, account)
     return indmoney.parse_statement(path, resolver, account)
 
 
@@ -248,13 +252,15 @@ def preview_file(
         parsed = indmoney_gaps.parse_tax_report(db, path, DbResolver(db, dataset), account)
     else:
         if kind in detect.INDMONEY_REPORTS:
-            names = indmoney.names(path, trades=kind == detect.INDMONEY_TRADES)
+            names = indmoney.names(path, kind)
             indmoney_gaps.register(db, dataset, names)
         parsed = _parse(path, kind, DbResolver(db, dataset), account, as_of)
         if kind == detect.INDMONEY_HOLDINGS and account is not None:
             indmoney_gaps.add_splits(db, parsed, account_ids(db)[account], path.name)
         if kind == detect.INDMONEY_TRADES:
             indmoney_gaps.flag_worked_out(db, parsed)
+        if kind == detect.INDMONEY_DIVIDENDS:
+            indmoney_gaps.note_unbought(db, parsed)
     _fingerprint_and_flag_duplicates(db, parsed)
     _flag_content(db, parsed.source_kind, parsed.rows)
     _flag_confirmed_by_hand(db, parsed)
