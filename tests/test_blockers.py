@@ -71,3 +71,12 @@ def test_the_shipped_fees_price_a_coin_purchase() -> None:
     fees = load_costs(PROJECT_ROOT / "config" / "costs.toml")[("ZERODHA_COIN", "MF")]
     check = check_cost(Decimal("10000"), fees, Decimal("0.01"))
     assert (check.verdict, check.cost_inr) == ("ok", Decimal("0.5"))  # Zerodha's own worked example
+
+
+def test_the_shipped_fees_price_a_us_purchase() -> None:
+    fees = load_costs(PROJECT_ROOT / "config" / "costs.toml")
+    for kind in ("EQUITY_US", "ETF_US"):
+        check = check_cost(Decimal("5000"), fees[("INDMONEY", kind)], Decimal("0.01"))
+        # 14.75 brokerage with GST, 60 conversion, 45 GST on the conversion
+        assert (check.verdict, check.cost_inr) == ("too_costly", Decimal("119.75"))
+        assert "percentage costs alone exceed the limit" in check.note

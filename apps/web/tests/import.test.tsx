@@ -25,7 +25,7 @@ beforeEach(() => {
     sent.push({ url, init });
     if (url.includes("/preview")) return reply({ batch_id: 9, message: "" }, 201);
     detail = { ...detail, status: url.endsWith("commit") ? "COMMITTED" : "REJECTED", can_commit: false };
-    return reply({ inserted: 2, open_differences: 1 });
+    return reply({ inserted: 2, open_differences: 1, differing: ["Demo Corp"] });
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -58,12 +58,18 @@ describe("statement upload", () => {
     fireEvent.click(add); // refused in the dialog
     expect(sent).toHaveLength(1);
     fireEvent.click(add);
-    await screen.findByText(/Added 2 row\(s\) to the ledger\. Differences from statements to resolve: 1\./);
+    await screen.findByText(/Added 2 row\(s\) to the ledger\. This is about your whole ledger.*1 holding\(s\).*\(Demo Corp\)/);
     expect(sent[1].url).toBe("/api/imports/9/commit");
     expect(onChange).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.queryByRole("button", { name: /Add 2/ })).toBeNull());
   });
 
+  it("shows what US stocks cost and says that no tax is calculated", () => {
+    show();
+    expect(screen.getByText(/GST on currency conversion/)).toBeTruthy();
+    expect(screen.getByText(/GST 0\.18%, at least ₹45/)).toBeTruthy();
+    expect(screen.getByText(/calculates no tax from these lines/)).toBeTruthy();
+  });
   it("asks for nothing but an INDmoney report in the US section", async () => {
     show();
     const button = screen.getByRole("button", { name: "Preview US stocks" });

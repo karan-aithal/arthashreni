@@ -120,7 +120,9 @@ class Flow:
     def commit(self, d: dict[str, Any]) -> dict[str, int]:
         r = self.c.post(f"/imports/{d['id']}/commit")
         assert r.status_code == 200, r.text
-        return r.json()  # type: ignore[no-any-return]
+        out: dict[str, Any] = r.json()
+        assert len(out.pop("differing")) == out["open_differences"]
+        return out
 
     def reject(self, d: dict[str, Any]) -> None:
         assert self.c.post(f"/imports/{d['id']}/reject").status_code == 200

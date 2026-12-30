@@ -438,9 +438,41 @@ def _flag_known_actions(db: Session, rows: Sequence[ParsedRow]) -> None:
         r.reason = f"already recorded for {a.ex_date} as {old_from.normalize():f}:{old_to.normalize():f}"
 
 
+TYPED_BY_HAND = ("CSV_TEMPLATE", "MANUAL")
+
+
+def _flag_changed_day(db: Session, source_kind: str, rows: Sequence[ParsedRow]) -> None:
+    """A row that differs from what an earlier file of the same source gave for the same stock and day, once
+    that day was over when the file was read (ADR-0054). An unchanged row is a DUPLICATE already, so this one
+    is a changed version of it, such as a dividend whose tax was revised: adding it would count it twice."""
+    new = [(r, r.candidate) for r in rows if r.status == "NEW" and isinstance(r.candidate, NewTxn)]
+    if source_kind in TYPED_BY_HAND or not new:
+        return
+    known = {
+        (k.account_id, k.asset_id, k.effective_type, k.trade_date): k.id
+        for k in db.execute(
+            text(
+                """SELECT t.id, t.account_id, t.asset_id, t.effective_type, t.trade_date
+                   FROM transactions_effective t JOIN import_batches b ON b.id = t.import_batch_id
+                   WHERE b.source_kind = :k AND t.trade_date = ANY(:d)
+                     AND CAST(b.received_at AS date) > t.trade_date + 1 ORDER BY t.id"""
+            ),
+            {"k": source_kind, "d": sorted({c.trade_date for _, c in new})},
+        )
+    }
+    for r, c in new:
+        if txn := known.get((c.account_id, c.asset_id, c.type.value, c.trade_date)):
+            r.status = "AMBIGUOUS"
+            r.reason = (
+                f"an earlier file already gave this {c.type.value} for {c.trade_date} with other figures "
+                f"(transaction {txn}); adding it could count it twice"
+            )
+
+
 def _flag_content(db: Session, source_kind: str, rows: Sequence[ParsedRow]) -> None:
     """Rows that say the same as something already saved, whichever file or account brought it in."""
     _flag_imported_elsewhere(db, source_kind, rows)
+    _flag_changed_day(db, source_kind, rows)
     _flag_known_holdings(db, rows)
     _flag_known_actions(db, rows)
 

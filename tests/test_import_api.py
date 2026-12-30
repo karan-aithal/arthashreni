@@ -75,7 +75,7 @@ def test_a_preview_changes_nothing_until_it_is_added(client: TestClient) -> None
     # the same file again leads back to the waiting preview
     assert upload(client, BUY.format(n=1), BUY.format(n=2)).json()["batch_id"] == batch
     done = client.post(f"/imports/{batch}/commit")
-    assert done.status_code == 200 and done.json() == {"inserted": 2, "open_differences": 0}
+    assert done.status_code == 200 and done.json() == {"inserted": 2, "open_differences": 0, "differing": []}
     assert ledger_rows() == 2 and client.get(f"/imports/{batch}").json()["can_commit"] is False
     assert client.post(f"/imports/{batch}/commit").status_code == 409  # never twice
     assert client.post(f"/imports/{batch}/reject").status_code == 409
@@ -195,7 +195,7 @@ def test_a_cas_pdf_is_read_with_its_password(client: TestClient, monkeypatch: py
     r = send(b"%PDF one")
     assert seen == [typed] and rows(r) == [("NEW", ""), ("NEW", "")]
     assert client.post(f"/imports/{r.json()['batch_id']}/commit").json() == {
-        "inserted": 2, "open_differences": 0,
+        "inserted": 2, "open_differences": 0, "differing": [],
     }  # fmt: skip
     with session_scope("demo") as db:
         asset = db.execute(

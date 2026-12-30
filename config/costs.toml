@@ -11,3 +11,26 @@
 platform = "ZERODHA_COIN"
 asset_class = "MF"
 stamp_duty_pct = "0.00005"
+
+# US stocks and ETFs on INDmoney, Plan A. Checked 2026-12-30:
+#   brokerage 0.25% of each trade (SIPs too), $0 minimum, $25 maximum, GST extra: stated by the investor, and
+#   https://www.indmoney.com/learn/us-stocks/inr-to-usd-conversion-and-forex-markup
+#   0.00295 is 0.25% plus 18% GST. The maximum is left out: it matters only above $10,000.
+#   currency conversion by the bank: 0.5% to 1.2% on the same page; the upper end is used.
+#   GST on the conversion (Federal Bank, INDmoney's partner bank): 0.18%, at least 45 rupees, up to 1 lakh. That is
+#   45 rupees for any deposit up to 25,000. https://www.federal.bank.in/documents/d/guest/forex-and-trade-service-charges-with-effect-from-07-09-2026
+#   Above 25,000 the real charge is higher than entered here. It is a flat charge, so it stands in
+#   transfer_fee_flat_inr, and gst_pct stays 0 because no GST comes on top of it.
+[[schedule]]
+platform = "INDMONEY"
+asset_class = "EQUITY_US"
+brokerage_pct = "0.00295"
+fx_markup_pct = "0.012"
+transfer_fee_flat_inr = "45"
+
+[[schedule]]
+platform = "INDMONEY"
+asset_class = "ETF_US"
+brokerage_pct = "0.00295"
+fx_markup_pct = "0.012"
+transfer_fee_flat_inr = "45"

@@ -58,3 +58,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0051 | US stock prices from the INDmoney Holdings Report (amends 0050) | Accepted |
 | 0052 | US stocks from three INDmoney files alone (amends 0050) | Accepted |
 | 0053 | INDmoney dividends and deposits (amends 0052) | Accepted |
+| 0054 | Changed reports, and the costs of US stocks (extends 0045, 0053) | Accepted |

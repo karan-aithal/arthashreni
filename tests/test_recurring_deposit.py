@@ -93,7 +93,11 @@ def test_uploaded_deposit_shows_at_the_money_paid_in(client: TestClient) -> None
     # a discarded preview leaves the account and asset, which are used again
     assert client.post(f"/imports/{batch}/reject").status_code == 200
     batch = upload().json()["batch_id"]
-    assert client.post(f"/imports/{batch}/commit").json() == {"inserted": 3, "open_differences": 0}
+    assert client.post(f"/imports/{batch}/commit").json() == {
+        "inserted": 3,
+        "open_differences": 0,
+        "differing": [],
+    }
 
     with session_scope("demo") as db:
         stored = db.execute(
