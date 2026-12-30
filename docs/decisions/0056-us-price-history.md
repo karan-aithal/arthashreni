@@ -1,6 +1,6 @@
 # ADR-0056: US price history and splits
 
-Status: Proposed, 2026-12-31. The investor asked for a command that loads a year of US prices. Changes no Part A invariant. Extends ADR-0023 and ADR-0026.
+Status: Accepted, 2026-12-31. The investor asked for a command that loads a year of US prices. Changes no Part A invariant. Extends ADR-0023 and ADR-0026.
 
 ## Context
 The daily job asks Tiingo for the last 10 days, so falls from the peak, volatility and correlations of US holdings had almost no history. Two holdings were split within the year (DXJ 3 for 1 on 2026-10-09, SNDK 8 for 1 on 2026-11-20). Prices are stored as traded, so older closes would have shown these splits as falls of 67% and 88%.
