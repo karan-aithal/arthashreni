@@ -18,7 +18,7 @@ from arthashreni.spending import Month, Paid, Stored
 from tests.helpers import D, FakeResolver
 from tests.test_import_api import client  # noqa: F401
 from tests.test_indmoney_reports import trades
-from tests.test_indmoney_upload import Flow, book, buy, rates  # noqa: F401
+from tests.test_indmoney_upload import Flow, book, buy, holdings, rates, tax  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("ledger_db")
 
@@ -138,3 +138,21 @@ def test_dividends_and_deposits_reach_the_ledger_once(
         assert (
             db.execute(text("SELECT asset_class FROM ref.assets WHERE ticker = 'NEVR'")).scalar() == "ETF_US"
         )
+
+
+def test_trades_of_earlier_years_can_follow_the_holdings(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+    rates: list[str],  # noqa: F811
+) -> None:
+    f = Flow(client)
+    f.commit(f.preview(trades(tmp_path / "now.xlsx", buy("2026-07-01", "LATE", 0.1, 50), buys=5)))
+    d = f.preview(holdings(tmp_path / "h.xlsx", [("LATE", "Late Corp", 0.35, 14.0, 60)]))
+    assert f.commit(d) == {"inserted": 1, "open_differences": 1}
+    # the tax report could estimate the rest, and says that the real report is better
+    d = f.preview(tax(tmp_path / "x.xlsx", [("Late Corporation", "2025-02-03", 720, 900, 0)]))
+    assert d["can_commit"] and any("discard this preview" in w for w in d["warnings"])
+    f.reject(d)
+    old = buy("2025-02-03", "LATE", 0.25, 36)
+    d = f.preview(trades(tmp_path / "old.xlsx", old, buys=9))
+    assert f.commit(d) == {"inserted": 1, "open_differences": 0}

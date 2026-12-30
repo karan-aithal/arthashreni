@@ -87,8 +87,10 @@ changes only when you press "Add … to the ledger".
 Post office recurring deposit (ADR-0042): upload its transaction history (`.xls`) in the same place, whichever account
 is selected. A newer file adds only the new instalments. It is shown at the money paid in, without interest.
 
-INDmoney US stocks (ADR-0050 to 0052): on the Transactions page, under "US stocks (INDmoney)", upload and add three
-files in this order: the Trades Report, the Holdings Report, the US stocks tax report. Nothing else is needed: stocks,
+INDmoney US stocks (ADR-0050 to 0052): on the Transactions page, under "US stocks (INDmoney)", upload and add
+the Trades (Transactions) Report, then the Holdings Report. Trades Reports of earlier years can follow at any time. Add
+the US stocks tax report last, and only when those cannot be had: it estimates the earlier purchases, and the real ones
+are held back after it. Nothing else is needed: stocks,
 splits and USD/INR rates are set up from the files. Purchases that no file explains stay a difference on the Data
 Quality page and block the monthly review until they are resolved or accepted with a reason. Upload a new Holdings
 Report to refresh the prices, and after a split: an older price is not used across a split. After these, add the

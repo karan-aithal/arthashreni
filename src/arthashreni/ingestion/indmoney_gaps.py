@@ -209,6 +209,10 @@ def parse_tax_report(
             )
     if out.rows:
         out.warnings.append(
+            "If you can get the Trades Reports of the earlier years, discard this preview and add those "
+            "instead: once these estimates are in the ledger, the real purchases cannot be added here."
+        )
+        out.warnings.append(
             "These purchases are worked out: days and rupee values are from the tax report, total units and "
             "dollar cost of each stock from the Holdings Report. Only how the units divide between the "
             "purchases of one stock is an estimate, by their value at the end of the year."

@@ -12,7 +12,7 @@ ADR-0050 also needed a list of stocks, a list of splits and a separate fetch of 
 - **Earlier purchases.** Schedule FA of the tax report lists each one with its day, its rupee value and its value at the end of the year. The units and dollar cost missing per stock come from the Holdings Report. A stock is filled in only when the listed purchases explain its missing cost within 2%. The units are then divided by year-end value.
 - **What is not explained is not filled in.** It is named in the preview, stays an open difference and blocks the monthly review until the investor resolves or accepts it.
 - **Rates** from the first purchase on are fetched during the upload from the consented source `fbil_ref`. Only dates are sent.
-- A Trades Report of the earlier years, uploaded later, is held back for the stocks and period filled in this way, so nothing counts twice.
+- A Trades Report of the earlier years, uploaded later, is held back for the stocks and period filled in this way, so nothing counts twice. The form and the preview of the tax report therefore advise adding the earlier Trades Reports instead, where they can be had (2026-12-30).
 
 ## Limits
 - For a filled-in stock the total units and dollar cost are INDmoney's own. How the units divide between its purchases is an estimate, which would matter for the gain when only a part is sold. Units are as they are today, after any split.
