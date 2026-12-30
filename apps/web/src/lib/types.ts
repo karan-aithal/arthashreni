@@ -35,6 +35,11 @@ export interface Portfolio {
   fx_attribution: { asset: string; attribution: { local_return: M; fx_return: M; interaction: M; inr_return: M } }[];
   stats: { asset: AssetInfo; volatility: M; drawdown: { depth: M; current_depth: M; recovery_days: number | null } }[];
   look_through: { exposure: Record<string, M>; without_data: string[] };
+  picks: {
+    comparison: { index: string; purchases: number; left_out: number; since: string | null; cost: M; value: M; index_value: M; picks_return: M; index_return: M; difference: M };
+    chips: { names: string[]; share: M; group_return: M; rest_return: M };
+    deposits: { deposits: number; unrated: number; sent_inr: M; tax_inr: M; tax_share: M; margin_inr: M; margin_share: M };
+  };
 }
 
 export interface Alert {

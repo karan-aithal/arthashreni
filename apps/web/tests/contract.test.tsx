@@ -174,6 +174,19 @@ describe("page content matches the API", () => {
       expect(rows[i].querySelector(`[data-value="${h.value_inr.value}"]`)).not.toBeNull();
     });
   });
+  it("compares US purchases with the index fund, says what is left out, and hides when there is nothing", () => {
+    const m = (value: string): M => ({ value, status: "ok", as_of: "2026-12-29T00:00:00+00:00", sources: ["t"], notes: [] });
+    const picks: Portfolio["picks"] = {
+      comparison: { index: "VTI", purchases: 3, left_out: 2, since: "2026-05-04", cost: m("60"), value: m("50"), index_value: m("100"), picks_return: m("-0.1667"), index_return: m("0.6667"), difference: m("-0.8334") },
+      chips: { names: ["Demo Chips"], share: m("0.49"), group_return: m("-0.24"), rest_return: m("-0.12") },
+      deposits: { deposits: 2, unrated: 1, sent_inr: m("3090"), tax_inr: m("90"), tax_share: m("0.0291"), margin_inr: m("50"), margin_share: m("0.05") },
+    };
+    const text = render(<PortfolioView p={{ ...P, picks }} />).container.textContent;
+    for (const part of ["My picks vs index", "All in VTI", "-16.67%", "66.67%", "Purchases left out (no price for that day)2", "Counted: Demo Chips.", "₹90.00", "Conversions left out (no reference rate)1"])
+      expect(text).toContain(part);
+    const none = { ...picks, comparison: { ...picks.comparison, purchases: 0, left_out: 0 }, deposits: { ...picks.deposits, deposits: 0 } };
+    expect(render(<PortfolioView p={{ ...P, picks: none }} />).container.textContent).not.toContain("My picks vs index");
+  });
   it("shows the model's explanation as checked but not trusted, and warns when the review has moved on", () => {
     const x = { text: "The budget is Rs 10,000.00 [E:rec].", note: "", model: "m", written_at: "2027-01-01T04:00:00+00:00", current: true };
     const now = render(<ReportView review={{ ...V, explanation: x }} />).container.textContent;
