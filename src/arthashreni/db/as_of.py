@@ -6,6 +6,7 @@ skipping quarantined rows unless asked. Results are `Measured`: stale, conflicti
 
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from math import prod
 from typing import Any, Literal
 
 from sqlalchemy import text
@@ -208,7 +209,9 @@ def price_series(
 ) -> list[tuple[date, Measured[Decimal]]]:
     """Observed closes in [start, end] known by `known_at`: the newest row per day, each labelled with its
     own quality (quarantined rows are returned as `quarantined` so callers drop them knowingly, and rows
-    that sources disagree on are `conflicting`). No gap filling: a day without an observation is absent."""
+    that sources disagree on are `conflicting`). No gap filling: a day without an observation is absent.
+    Closes from before a split are divided by its factor, so a split is not read as a fall (ADR-0056). Only
+    splits the price source itself dates are used: the ledger may know a split by the day it was imported."""
     known_at = known_at or _now()
     rows = db.execute(
         text(
@@ -216,6 +219,14 @@ def price_series(
                FROM prices p
                WHERE p.asset_id = :a AND p.valid_at BETWEEN :s AND :e AND p.recorded_at <= :k
                ORDER BY p.valid_at, p.recorded_at DESC, p.id DESC"""
+        ),
+        {"a": asset_id, "s": start, "e": end, "k": known_at},
+    ).all()
+    splits = db.execute(
+        text(
+            """SELECT DISTINCT ON (valid_at) valid_at, split_factor FROM prices
+               WHERE asset_id = :a AND valid_at BETWEEN :s AND :e AND recorded_at <= :k AND split_factor > 0
+               ORDER BY valid_at, recorded_at DESC, id DESC"""
         ),
         {"a": asset_id, "s": start, "e": end, "k": known_at},
     ).all()
@@ -233,7 +244,9 @@ def price_series(
             if c.valid_at == r.valid_at and r.id in c.observation_ids:
                 status = worst(status, QualityStatus.CONFLICTING)
                 notes.append(f"sources differ by {c.diff_pct:.2%}; chose by rule: {c.rule}")
-        out.append((r.valid_at, Measured(r.close, status, _stamp(r.valid_at), (r.source_id,), tuple(notes))))
+        factor = prod((s.split_factor for s in splits if s.valid_at > r.valid_at), start=Decimal(1))
+        close = r.close if factor == 1 else r.close / factor
+        out.append((r.valid_at, Measured(close, status, _stamp(r.valid_at), (r.source_id,), tuple(notes))))
     return out
 
 

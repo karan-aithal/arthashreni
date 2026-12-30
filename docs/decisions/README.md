@@ -60,3 +60,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0053 | INDmoney dividends and deposits (amends 0052) | Accepted |
 | 0054 | Changed reports, and the costs of US stocks (extends 0045, 0053) | Accepted |
 | 0055 | The newest FBIL rate from RBI's home page (extends 0016) | Proposed |
+| 0056 | US price history and splits (extends 0023, 0026) | Proposed |

@@ -114,8 +114,11 @@ def _action_dates(db: Session, asset_id: int) -> list[date]:
     return [r[0] for r in rows]
 
 
-def _verdict(db: Session, obs: PriceObs | FxObs, asset_id: int | None) -> tuple[CheckResult, str | None]:
-    """Run the value-level E3 checks: impossible state first, then unexplained jump."""
+def _verdict(
+    db: Session, obs: PriceObs | FxObs, asset_id: int | None, *, history: bool = False
+) -> tuple[CheckResult, str | None]:
+    """Run the value-level E3 checks: impossible state first, then unexplained jump. In a history load each
+    day is judged against the day before it, held or not, so one real move holds one day (ADR-0056)."""
     if isinstance(obs, PriceObs):
         kind, value = ("nav" if obs.price_type == "NAV" else "price"), obs.close
     else:
@@ -126,7 +129,7 @@ def _verdict(db: Session, obs: PriceObs | FxObs, asset_id: int | None) -> tuple[
     n = JUMP_WINDOW + 1
     if isinstance(obs, PriceObs):
         assert asset_id is not None
-        hist = store.price_history(db, asset_id, obs.valid_at, n)
+        hist = store.price_history(db, asset_id, obs.valid_at, n, include_held=history)
         actions = _action_dates(db, asset_id)
         if obs.split_factor not in (None, Decimal(1)):
             actions.append(obs.valid_at)
@@ -171,6 +174,8 @@ def _store_batch(
     observations: list[Observation],
     raw_id: int,
     result: RunResult,
+    *,
+    history: bool = False,
 ) -> list[tuple[str, int, Decimal, date]]:
     """Insert observations. Returns (kind, row id, value, valid_at) of accepted rows, for cross-checks."""
     placed: list[tuple[str, int, Decimal, date]] = []
@@ -211,7 +216,7 @@ def _store_batch(
         if same:
             result.duplicates += 1
             continue
-        verdict, check = _verdict(db, obs, asset_id)
+        verdict, check = _verdict(db, obs, asset_id, history=history)
         status = verdict.status if verdict.status is QualityStatus.QUARANTINED else QualityStatus.OK
         notes = [verdict.note] if verdict.note else []
         if previous is not None:
@@ -364,7 +369,13 @@ def _cross_check_prices(db: Session, placed: list[tuple[str, int, Decimal, date]
 
 
 def run_adapter(
-    dataset: Dataset, adapter: Adapter, window: Window, *, offline: bool = False, raw_dir: Path | None = None
+    dataset: Dataset,
+    adapter: Adapter,
+    window: Window,
+    *,
+    offline: bool = False,
+    raw_dir: Path | None = None,
+    history: bool = False,
 ) -> RunResult:
     sid = adapter.source_id
     result = RunResult(sid, "OK")
@@ -397,7 +408,7 @@ def run_adapter(
             file_path=path,
             http_status=payload.http_status,
         )
-        placed = _store_batch(db, dataset, sid, payload, observations, raw_id, result)
+        placed = _store_batch(db, dataset, sid, payload, observations, raw_id, result, history=history)
         _cross_check_fx(db, {d for k, _, _, d in placed if k == "fx"}, result)
         _cross_check_prices(db, placed, result)
         mark_source(db, sid, True)

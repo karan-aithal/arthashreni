@@ -207,16 +207,20 @@ def record_conflict(
     )
 
 
-def price_history(db: Session, asset_id: int, before: date, n: int) -> list[Decimal]:
-    """Up to `n` newest usable closes strictly before `before`, oldest first (one per date, latest recorded)."""
+def price_history(
+    db: Session, asset_id: int, before: date, n: int, *, include_held: bool = False
+) -> list[Decimal]:
+    """Up to `n` newest usable closes strictly before `before`, oldest first (one per date, latest recorded).
+    `include_held` also counts the positive closes held for review."""
     rows = db.execute(
         text(
             """SELECT close FROM (
                    SELECT DISTINCT ON (valid_at) valid_at, close FROM prices
-                   WHERE asset_id = :a AND valid_at < :b AND quality_status <> 'quarantined'
+                   WHERE asset_id = :a AND valid_at < :b
+                     AND (quality_status <> 'quarantined' OR (:held AND close > 0))
                    ORDER BY valid_at DESC, recorded_at DESC, id DESC LIMIT :n) t ORDER BY valid_at"""
         ),
-        {"a": asset_id, "b": before, "n": n},
+        {"a": asset_id, "b": before, "n": n, "held": include_held},
     ).all()
     return [r[0] for r in rows]
 

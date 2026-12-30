@@ -24,6 +24,7 @@ from arthashreni.ingestion.sources.sec import SecCompanyFacts
 from arthashreni.ingestion.sources.tiingo import Tiingo
 
 FUNDAMENTALS_EVERY_DAYS = 7  # companyfacts change only when a filing lands
+US_HISTORY_DAYS = 365  # the window of the falls, volatility and correlations (portfolio.STATS_DAYS)
 HISTORY_DAYS = 90  # AMFI's limit per history request
 LOOKBACK_DAYS = {
     "amfi_nav": 0,
@@ -182,6 +183,22 @@ def backfill_fx(
     return run_daily(
         dataset, today, only={sid}, transport=transport, force=True, windows={sid: Window(since, today)}
     )
+
+
+def backfill_us(
+    dataset: Dataset,
+    today: date,
+    *,
+    since: date | None = None,
+    transport: httpx.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> RunResult:
+    """A year of daily closes for the US holdings, one request per ticker (ADR-0056)."""
+    p = plan(dataset, today, only={Tiingo.source_id}, transport=transport, sleep=sleep, force=True)[0]
+    if not isinstance(p.adapter, Tiingo):
+        return RunResult(p.spec.id, "SKIPPED", detail=p.skip or "")
+    window = Window(since or today - timedelta(days=US_HISTORY_DAYS), today)
+    return run_adapter(dataset, p.adapter, window, history=True)
 
 
 def _history_start(dataset: Dataset) -> date | None:

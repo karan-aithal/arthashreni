@@ -123,6 +123,7 @@ uv run arthashreni market sources                # health: state, freshness, quo
 uv run arthashreni market price AMFI:900001 --date 2026-11-10    # value + quality status
 uv run arthashreni market fx FBIL_REF            # rate type is required (SBI_TT_BUY, FBIL_REF, BROKER_ACTUAL)
 uv run arthashreni market import-prices FILE     # manual CSV: asset_ref,valid_at,close,currency,price_type
+uv run arthashreni market backfill-us            # a year of US prices; not within an hour of the daily run (Tiingo: 50 requests/hour)
 uv run arthashreni market import-fx FILE         # manual FBIL CSV: rate_type,valid_at,rate
 uv run arthashreni asset cik TICKER:AAPL 320193  # needed for SEC fundamentals
 ```
