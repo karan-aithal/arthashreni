@@ -540,6 +540,19 @@ def market_backfill_fx(
     _print_runs(backfill_fx(get_settings().dataset, date.today(), date.fromisoformat(since)))
 
 
+@market_app.command("backfill-us")
+def market_backfill_us(
+    since: Annotated[
+        str | None, typer.Option("--from", help="Start date (YYYY-MM-DD). Default: one year ago.")
+    ] = None,
+) -> None:
+    """Fetch US price history, one request per ticker (needs `tiingo_eod` in ARTHA_CONSENTED_SOURCES)."""
+    from arthashreni.ingestion.sources.ingest import backfill_us
+
+    start = date.fromisoformat(since) if since else None
+    _print_runs([backfill_us(get_settings().dataset, date.today(), since=start)])
+
+
 @market_app.command("import-prices")
 def market_import_prices(csv_file: Path) -> None:
     """Manual price/NAV CSV: asset_ref,valid_at,close,currency,price_type (last resort, D1)."""

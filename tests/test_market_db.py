@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 
 from arthashreni import jobs
 from arthashreni.core.config import get_settings
-from arthashreni.db.as_of import fundamental_as_of, fx_as_of, price_as_of, valuation_fx
+from arthashreni.db.as_of import fundamental_as_of, fx_as_of, price_as_of, price_series, valuation_fx
 from arthashreni.db.session import session_scope
 from arthashreni.dq import store
 from arthashreni.dq.health import source_health
@@ -30,7 +30,7 @@ from arthashreni.ingestion.sources.contract import (
     SourceUnavailable,
     Window,
 )
-from arthashreni.ingestion.sources.ingest import backfill_nav
+from arthashreni.ingestion.sources.ingest import backfill_nav, backfill_us
 from arthashreni.ingestion.sources.registry import SPECS, sync_registry
 from arthashreni.ingestion.sources.runner import RunResult, run_adapter
 from arthashreni.ledger import assets as assets_mod
@@ -686,6 +686,79 @@ def test_every_zero_sbi_rate_is_quarantined_not_only_the_first(world: dict[str, 
     r = run(Fake("sbi_tt_archive", zeros))
     assert (r.stored, r.quarantined) == (4, 4)
     assert q("SELECT count(*) FROM fx_rates WHERE rate = 0 AND quality_status <> 'quarantined'")[0][0] == 0
+
+
+# ---- US price history (ADR-0056) --------------------------------------------------------------------
+
+
+def _us_asset(ticker: str) -> int:
+    with session_scope("demo") as db:
+        return assets_mod.add_asset(db, "demo", asset_class="EQUITY_US", name=ticker, currency="USD",
+                                    country="US", ticker=ticker, exchange_mic="XNYS")  # fmt: skip
+
+
+def _us_prices(closes: list[str], splits: dict[int, str]) -> list[PriceObs]:
+    days = sessions(len(closes), date(2026, 10, 30))
+    return [
+        PriceObs(asset_ref="", valid_at=d, close=D(c), currency="USD", price_type="CLOSE",
+                 split_factor=D(splits.get(i, "1")))
+        for i, (d, c) in enumerate(zip(days, closes, strict=True))
+    ]  # fmt: skip
+
+
+def _load(ticker: str, obs: list[PriceObs], *, history: bool) -> RunResult:
+    rows = [o.model_copy(update={"asset_ref": f"TICKER:{ticker}"}) for o in obs]
+    return run_adapter("demo", Fake("tiingo_eod", list(rows)), W, offline=True, history=history)
+
+
+def test_a_split_is_not_a_fall_in_the_series_but_stored_closes_stay_as_traded(world: dict[str, int]) -> None:
+    a = _us_asset("TSPLIT")
+    obs = _us_prices(["240", "246", "80", "84", "10.5"], {2: "3.0", 4: "8.0"})
+    assert _load("TSPLIT", obs, history=True).stored == 5
+    first, last = obs[0].valid_at, obs[-1].valid_at
+    with session_scope("demo") as db:
+        full = [m.value for _, m in price_series(db, a, first, last)]
+        before = [m.value for _, m in price_series(db, a, first, obs[1].valid_at)]
+        unknown = price_series(db, a, first, last, known_at=datetime(2020, 1, 1, tzinfo=UTC))
+    assert full == [D(10), D("10.25"), D(10), D("10.5"), D("10.5")]
+    assert before == [D(240), D(246)]  # a later split is not used for an earlier day
+    assert unknown == []
+    stored = q("SELECT close FROM prices WHERE asset_id = :a ORDER BY valid_at", a=a)
+    assert [r[0] for r in stored] == [D(240), D(246), D(80), D(84), D("10.5")]
+
+
+@pytest.mark.parametrize(("history", "held"), [(True, 1), (False, 4)])
+def test_a_real_move_in_a_history_load_holds_only_its_own_day(
+    world: dict[str, int], history: bool, held: int
+) -> None:
+    ticker = f"TJUMP{held}"
+    _us_asset(ticker)
+    calm = [str(D(100) + D(i % 3) / 10) for i in range(30)]
+    r = _load(ticker, _us_prices([*calm, "150", "150.1", "150.2", "150.1"], {}), history=history)
+    assert (r.stored, r.quarantined) == (34, held)
+
+
+def test_us_backfill_asks_for_a_year_and_needs_key_and_consent(
+    world: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, str]] = []
+
+    def answer(r: httpx.Request) -> httpx.Response:
+        asked.append((r.url.params["startDate"], r.url.params["endDate"]))
+        return httpx.Response(200, json=[])
+
+    def backfill(since: date | None = None) -> RunResult:
+        get_settings.cache_clear()
+        return backfill_us("demo", date(2026, 9, 15), since=since, transport=httpx.MockTransport(answer),
+                           sleep=lambda _: None)  # fmt: skip
+
+    monkeypatch.setenv("ARTHA_CONSENTED_SOURCES", "")
+    monkeypatch.setenv("ARTHA_TIINGO_API_KEY", "k3y")
+    assert backfill().status == "SKIPPED" and asked == []
+    monkeypatch.setenv("ARTHA_CONSENTED_SOURCES", "tiingo_eod")
+    assert backfill().status == "OK" and set(asked) == {("2025-09-15", "2026-09-15")}
+    asked.clear()
+    assert backfill(date(2026, 1, 1)).status == "OK" and set(asked) == {("2026-01-01", "2026-09-15")}
 
 
 # ---- AMFI history backfill (kept last: it adds a mutual fund trade to the shared world) ------------
