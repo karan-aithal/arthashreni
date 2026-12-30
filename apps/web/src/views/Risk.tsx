@@ -29,7 +29,7 @@ export function RiskView({ r }: { r: Risk }) {
       <h2>Signals</h2>
       <div className="scroll"><table>
         <caption>Signals</caption>
-        <thead><tr><th scope="col">Signal</th><th scope="col">Subject</th><th scope="col">Value</th><th scope="col">Level</th></tr></thead>
+        <thead><tr><th scope="col">Signal</th><th scope="col">Subject</th><th scope="col" className="n">Value</th><th scope="col">Level</th></tr></thead>
         <tbody>{r.signals.map((s) => (
           <tr key={s.id}><th scope="row">{s.id}</th><td>{s.subject}</td><td><Num m={s.value} dp={4} /></td><td>{s.level ?? "no data"}</td></tr>))}
         </tbody>
@@ -37,7 +37,7 @@ export function RiskView({ r }: { r: Risk }) {
       <h2>Stress scenarios (scenarios, not predictions)</h2>
       <div className="scroll"><table>
         <caption>Stress scenarios</caption>
-        <thead><tr><th scope="col">Scenario</th><th scope="col">Impact (INR)</th><th scope="col">Impact (%)</th></tr></thead>
+        <thead><tr><th scope="col">Scenario</th><th scope="col" className="n">Impact (INR)</th><th scope="col" className="n">Impact (%)</th></tr></thead>
         <tbody>{r.scenarios.map((s) => (
           <tr key={s.id}><th scope="row">{s.label}<br /><small>{s.note}</small></th><td><Num m={s.total_inr} kind="inr" /></td><td><Num m={s.total_pct} kind="pct" /></td></tr>))}
         </tbody>

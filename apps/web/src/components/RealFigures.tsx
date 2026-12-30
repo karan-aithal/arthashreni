@@ -28,7 +28,7 @@ export function RealFigures({ items, onSaved }: { items: FromSpending[]; onSaved
       <p role="status">{message}</p>
       <div className="scroll"><table>
         <caption>Your plan and your statements</caption>
-        <thead><tr><th scope="col">Figure</th><th scope="col">In your plan now</th><th scope="col">From your statements</th><th scope="col">Months</th><th scope="col">Change</th></tr></thead>
+        <thead><tr><th scope="col">Figure</th><th scope="col" className="n">In your plan now</th><th scope="col" className="n">From your statements</th><th scope="col">Months</th><th scope="col">Change</th></tr></thead>
         <tbody>{items.map((x) => (
           <tr key={x.field}><th scope="row">{NAMES[x.field] ?? x.field}</th><td>{x.now ? <Num m={x.now} kind="inr" /> : "Not set"}</td><td><Num m={x.found} kind="inr" /></td><td>{x.months}</td>
             <td>{x.same ? "Same" : <button type="button" disabled={busy} onClick={() => use(x)} aria-label={`Use ${NAMES[x.field]} from statements`}>Use this</button>}</td></tr>))}

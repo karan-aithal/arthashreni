@@ -30,7 +30,7 @@ export function SpendingView({ s, children }: { s: Spending; children?: ReactNod
       {s.months.length === 0 ? <p>No month saved yet. Read a statement to start.</p> : (
         <div className="scroll"><table>
           <caption>Money per month, newest first</caption>
-          <thead><tr><th scope="col">Category</th>{s.months.map((m) => <th scope="col" key={m.month}>{m.month.slice(0, 7)}</th>)}</tr></thead>
+          <thead><tr><th scope="col">Category</th>{s.months.map((m) => <th scope="col" className="n" key={m.month}>{m.month.slice(0, 7)}</th>)}</tr></thead>
           <tbody>
             {ROWS.map(([label, of, kind = "inr"]) => (
               <tr key={label}><th scope="row">{label}</th>{s.months.map((m) => <td key={m.month}><Num m={of(m)} kind={kind} /></td>)}</tr>))}

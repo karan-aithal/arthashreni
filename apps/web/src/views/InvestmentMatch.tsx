@@ -19,7 +19,7 @@ export function InvestmentMatch({ v }: { v: Spending["investments"] }) {
       {v.lines.length > 0 && (
         <div className="scroll"><table>
           <caption>Investment payments, those to check first</caption>
-          <thead><tr><th scope="col">Date</th><th scope="col">Paid from</th><th scope="col">Platform</th><th scope="col">Amount</th><th scope="col">Bought</th><th scope="col">Result</th></tr></thead>
+          <thead><tr><th scope="col">Date</th><th scope="col">Paid from</th><th scope="col">Platform</th><th scope="col" className="n">Amount</th><th scope="col">Bought</th><th scope="col">Result</th></tr></thead>
           <tbody>{v.lines.map((x, i) => (
             <tr key={i}><th scope="row">{x.day}</th><td>{x.account ?? "Not found"}</td><td>{x.platform ? PLATFORM[x.platform] ?? x.platform : "Not named"}</td>
               <td><Num m={x.amount} kind="inr" /></td><td>{x.asset ? `${x.asset}, ${x.bought_on}` : "Nothing"}</td><td>{STATE[x.state]}</td></tr>))}

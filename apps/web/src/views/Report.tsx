@@ -30,7 +30,7 @@ function Evidence({ ids, evidence }: { ids: string[]; evidence: EvidenceSet }) {
             {item.facts.length > 0 && (
               <div className="scroll"><table>
                 <caption>{item.title}</caption>
-                <thead><tr><th scope="col">What</th><th scope="col">Value</th></tr></thead>
+                <thead><tr><th scope="col">What</th><th scope="col" className="n">Value</th></tr></thead>
                 <tbody>{item.facts.map((f, i) => (<tr key={i}><th scope="row">{f.label}</th><td><Num m={f.value} dp={4} /></td></tr>))}</tbody>
               </table></div>
             )}
@@ -124,7 +124,7 @@ export function ReportView({ review, evidence, onChange = () => {} }: { review: 
       <h2>Stress scenarios (scenarios, not predictions)</h2>
       <div className="scroll"><table>
         <caption>Stress scenarios</caption>
-        <thead><tr><th scope="col">Scenario</th><th scope="col">Impact (INR)</th><th scope="col">Impact (%)</th></tr></thead>
+        <thead><tr><th scope="col">Scenario</th><th scope="col" className="n">Impact (INR)</th><th scope="col" className="n">Impact (%)</th></tr></thead>
         <tbody>{r.scenarios.map((s) => (
           <tr key={s.id}><th scope="row">{s.label}</th><td><Stated value={s.total_inr} status={s.status} asOf={r.review_date} /></td><td><Stated value={s.total_pct} kind="pct" status={s.status} asOf={r.review_date} /></td></tr>))}
         </tbody>
