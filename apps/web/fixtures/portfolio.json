@@ -1694,6 +1694,153 @@
       "Demo India ETF"
     ]
   },
+  "picks": {
+    "chips": {
+      "group_return": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no such holding"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "names": [],
+      "rest_return": {
+        "as_of": "2026-11-09T00:00:00+00:00",
+        "notes": [
+          "latest 2026-11-09, expected 2026-11-10 (1 days behind)"
+        ],
+        "sources": [
+          "ledger",
+          "tiingo_eod"
+        ],
+        "status": "stale",
+        "value": "0.6215235792019347037484885126964933494554"
+      },
+      "share": {
+        "as_of": "2026-11-09T00:00:00+00:00",
+        "notes": [
+          "latest 2026-11-09, expected 2026-11-10 (1 days behind)"
+        ],
+        "sources": [
+          "ledger",
+          "tiingo_eod"
+        ],
+        "status": "stale",
+        "value": "0E+16"
+      }
+    },
+    "comparison": {
+      "cost": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no purchase can be compared with VTI"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "difference": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no purchase can be compared with VTI"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "index": "VTI",
+      "index_return": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no purchase can be compared with VTI"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "index_value": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no purchase can be compared with VTI"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "left_out": 1,
+      "picks_return": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no purchase can be compared with VTI"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "purchases": 0,
+      "since": null,
+      "value": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no purchase can be compared with VTI"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      }
+    },
+    "deposits": {
+      "deposits": 1,
+      "margin_inr": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no conversion with a reference rate"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "margin_share": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [
+          "no conversion with a reference rate"
+        ],
+        "sources": [],
+        "status": "missing",
+        "value": null
+      },
+      "sent_inr": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "ledger"
+        ],
+        "status": "ok",
+        "value": "42000.0000"
+      },
+      "tax_inr": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "ledger"
+        ],
+        "status": "ok",
+        "value": "0"
+      },
+      "tax_share": {
+        "as_of": "2026-11-10T00:00:00+00:00",
+        "notes": [],
+        "sources": [
+          "ledger"
+        ],
+        "status": "ok",
+        "value": "0E+4"
+      },
+      "unrated": 1
+    }
+  },
   "realised": {
     "cost_inr": {
       "as_of": "2026-11-10T00:00:00+00:00",

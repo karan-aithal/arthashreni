@@ -24,6 +24,15 @@ from arthashreni.analytics.allocation import (
 from arthashreni.analytics.benchmarks import benchmark_for
 from arthashreni.analytics.flows import cash_flows, has_internal_moves, paid_in, twr_flow
 from arthashreni.analytics.fx import FxAttribution, attribute_fx
+from arthashreni.analytics.picks import (
+    CHIP_TICKERS,
+    INDEX_TICKER,
+    MAX_GAP,
+    Picks,
+    compare_to_index,
+    deposit_costs,
+    group_share,
+)
 from arthashreni.analytics.returns import ReturnMeasure, ValuePoint, absolute_return, twr
 from arthashreni.analytics.series import (
     BenchmarkComparison,
@@ -51,14 +60,15 @@ from arthashreni.analytics.valuation import (
 from arthashreni.analytics.xirr import xirr
 from arthashreni.core.classify import AT_COST_CLASSES
 from arthashreni.core.config import Dataset
-from arthashreni.db.as_of import FxRateType, price_as_of, price_series, valuation_fx_typed
-from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_add, m_sum, with_status
+from arthashreni.db.as_of import FxRateType, fx_as_of, price_as_of, price_series, valuation_fx_typed
+from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_add, m_sum, missing, with_status
 from arthashreni.ledger.lots import build_lots
 from arthashreni.ledger.repository import load_actions, load_effective
-from arthashreni.ledger.types import ActionType, CorporateAction, TxnRow
+from arthashreni.ledger.types import ActionType, CorporateAction, TxnRow, TxnType
 from arthashreni.research_store import LoadedHoldings, load_fund_holdings
 
 ALLOCATION_DIMENSIONS: tuple[Dimension, ...] = ("asset_class", "country", "currency", "sector", "market_cap")
+US_CLASSES = frozenset({"EQUITY_US", "ETF_US"})
 STATS_DAYS = 365  # window for volatility, drawdown, correlation and benchmark comparison
 
 
@@ -342,4 +352,33 @@ def build_report(
         stats=stats,
         correlations=pairs,
         benchmarks=bench,
+    )
+
+
+def build_picks(
+    db: Session, dataset: Dataset, report: PortfolioReport, known_at: datetime | None = None
+) -> Picks:
+    """US purchases against one index fund, the share of chip stocks and the cost of deposits (ADR-0057)."""
+    day, txns = report.as_of, load_effective(db)
+    us = [h for h in report.holdings if h.position.asset.asset_class in US_CLASSES]
+    prices = {h.position.asset.id: h.price for h in us}
+    lots = [
+        lot
+        for lot in build_lots(txns, load_actions(db), day).lots
+        if lot.asset_id in prices and lot.remaining_qty
+    ]
+    index_id = _benchmark_asset(db, dataset, INDEX_TICKER)
+    index: Series = []
+    index_now: Measured[Decimal] = missing(day_stamp(day))
+    if index_id is not None and lots:
+        first = min(lot.acquired_on for lot in lots) - MAX_GAP
+        index = price_series(db, index_id, first, day, known_at)
+        index_now = price_as_of(db, index_id, day, known_at)
+    rows = db.execute(text("SELECT id, ticker FROM ref.assets WHERE id = ANY(:ids)"), {"ids": sorted(prices)})
+    tickers = {int(r.id): r.ticker for r in rows}
+    days = {t.trade_date for t in txns if t.effective_type is TxnType.FX_CONVERSION and t.trade_date <= day}
+    return Picks(
+        compare_to_index(lots, prices, index, index_now, day),
+        group_share([(tickers[h.position.asset.id], h) for h in us], CHIP_TICKERS, day),
+        deposit_costs(txns, {d: fx_as_of(db, "FBIL_REF", d, known_at) for d in days}, day),
     )

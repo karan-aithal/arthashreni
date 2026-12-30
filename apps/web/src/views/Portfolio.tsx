@@ -5,6 +5,51 @@ const DIMS: [string, string][] = [
   ["asset_class", "Asset class"], ["country", "Country"], ["currency", "Currency"], ["sector", "Sector"], ["market_cap", "Market cap"],
 ];
 
+/** US purchases against one index fund, the share of chip stocks and the cost of deposits (ADR-0057). */
+function PicksVsIndex({ picks }: { picks: Portfolio["picks"] }) {
+  const { comparison: c, chips, deposits: d } = picks;
+  if (c.purchases + c.left_out + d.deposits === 0) return null;
+  return (
+    <>
+      <h2>My picks vs index</h2>
+      <p>Your US purchases compared with the same money put in {c.index}, a fund of the whole US market, on the same days.</p>
+      <div className="scroll"><table>
+        <caption>US purchases you still hold, in US dollars{c.since ? `, since ${c.since}` : ""}</caption>
+        <thead><tr><th scope="col">Where the money went</th><th scope="col">Paid</th><th scope="col">Worth now</th><th scope="col">Return</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">My picks</th><td><Num m={c.cost} /></td><td><Num m={c.value} /></td><td><Num m={c.picks_return} kind="pct" /></td></tr>
+          <tr><th scope="row">All in {c.index}</th><td><Num m={c.cost} /></td><td><Num m={c.index_value} /></td><td><Num m={c.index_return} kind="pct" /></td></tr>
+        </tbody>
+      </table></div>
+      <dl className="kv">
+        <dt>My picks minus {c.index}, in percentage points</dt><dd><Num m={c.difference} kind="pct" /></dd>
+        <dt>Purchases compared</dt><dd>{c.purchases}</dd>
+        {c.left_out > 0 && <><dt>Purchases left out (no price for that day)</dt><dd>{c.left_out}</dd></>}
+      </dl>
+      <p>Only purchases in your ledger that you still hold are counted. Sold shares, dividends and rupee changes are not. The amount paid includes your trading fees. A short period says little about skill, and past results do not predict future ones.</p>
+
+      <h3>Chip stocks</h3>
+      <dl className="kv">
+        <dt>Share of your US holdings</dt><dd><Num m={chips.share} kind="pct" /></dd>
+        <dt>Return of chip stocks, in US dollars</dt><dd><Num m={chips.group_return} kind="pct" /></dd>
+        <dt>Return of everything else, in US dollars</dt><dd><Num m={chips.rest_return} kind="pct" /></dd>
+      </dl>
+      <p>{chips.names.length > 0 ? `Counted: ${chips.names.join(", ")}.` : "You hold none."} Chip stocks inside funds are not counted.</p>
+
+      <h3>Cost of sending money</h3>
+      <dl className="kv">
+        <dt>Deposits</dt><dd>{d.deposits}</dd>
+        <dt>Rupees sent</dt><dd><Num m={d.sent_inr} kind="inr" /></dd>
+        <dt>GST</dt><dd><Num m={d.tax_inr} kind="inr" /></dd>
+        <dt>GST as a share of the rupees sent</dt><dd><Num m={d.tax_share} kind="pct" /></dd>
+        <dt>Paid above the FBIL reference rate</dt><dd><Num m={d.margin_inr} kind="inr" /></dd>
+        <dt>That margin as a share of the rupees converted</dt><dd><Num m={d.margin_share} kind="pct" /></dd>
+        {d.unrated > 0 && <><dt>Conversions left out (no reference rate)</dt><dd>{d.unrated}</dd></>}
+      </dl>
+    </>
+  );
+}
+
 export function PortfolioView({ p }: { p: Portfolio }) {
   return (
     <>
@@ -34,6 +79,8 @@ export function PortfolioView({ p }: { p: Portfolio }) {
           <tr key={r.measure}><th scope="row">{r.measure}</th><td><Num m={r.result} kind="pct" /></td><td>{r.why}</td></tr>))}
         </tbody>
       </table></div>
+
+      <PicksVsIndex picks={p.picks} />
 
       <h2>Allocation</h2>
       {DIMS.map(([key, label]) => (
