@@ -16,7 +16,6 @@ const ALLOWED: Record<string, string[]> = {
   [join("src", "components", "NavBackfill.tsx")]: ["/sources/amfi-history/backfill"],
   [join("src", "components", "Decide.tsx")]: ["/review/store", "/review/decisions"],
   [join("src", "components", "ImportStatement.tsx")]: ["/imports/preview?${query}", "/imports/${id}/commit", "/imports/${id}/reject"],
-  [join("src", "components", "UsStocksSetup.tsx")]: ["/assets/load", "/sources/usd-inr/backfill?since=${since}"],
   [join("src", "components", "BankStatement.tsx")]: ["/spending/${action}?${query}", "/spending/accounts", "/spending/labels"],
   [join("src", "components", "PolicySetup.tsx")]: [
     "/policy/context/from-statement?${query}",

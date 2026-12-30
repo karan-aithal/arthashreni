@@ -277,7 +277,7 @@ def insert_statement_holding(
                VALUES (:batch, :account_id, :asset_id, :as_of, :units, :source_document, :fp)
                ON CONFLICT (fingerprint) DO NOTHING RETURNING id"""
         ),
-        {**h.model_dump(), "batch": import_batch_id, "fp": fp},
+        {**h.model_dump(exclude={"price"}), "batch": import_batch_id, "fp": fp},
     ).first()
     return None if row is None else int(row[0])
 

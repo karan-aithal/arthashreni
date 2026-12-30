@@ -15,6 +15,8 @@ ZERODHA_HOLDINGS = "ZERODHA_HOLDINGS"
 INDMONEY = "INDMONEY"
 INDMONEY_TRADES = "INDMONEY_TRADES"
 INDMONEY_HOLDINGS = "INDMONEY_HOLDINGS"
+INDMONEY_TAX = "INDMONEY_TAX"
+INDMONEY_REPORTS = (INDMONEY_TRADES, INDMONEY_HOLDINGS, INDMONEY_TAX)
 PO_RD = "PO_RD"
 
 # Needs an account chosen by the investor because the file itself does not name one.
@@ -25,6 +27,7 @@ _SIGNATURES: list[tuple[str, set[str]]] = [
     (INDMONEY, {"usd_inr_rate", "amount_usd", "txn_type"}),
     (INDMONEY_TRADES, {"trade_date", "ticker", "side", "amount", "commission", "status"}),
     (INDMONEY_HOLDINGS, {"symbol", "as_of_date", "cost_price", "invested_value"}),
+    (INDMONEY_TAX, {"us_stocks_summary", "financial_year", "client_pan"}),
     (CORPORATE_ACTIONS, {"action_type", "ex_date", "ratio_from", "ratio_to"}),
     (TRANSACTIONS, {"asset_ref", "txn_type", "trade_date"}),
     (HOLDINGS, {"asset_ref", "as_of", "units"}),

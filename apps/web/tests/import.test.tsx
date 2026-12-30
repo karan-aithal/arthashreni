@@ -64,6 +64,15 @@ describe("statement upload", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /Add 2/ })).toBeNull());
   });
 
+  it("asks for nothing but an INDmoney report in the US section", async () => {
+    show();
+    const button = screen.getByRole("button", { name: "Preview US stocks" });
+    fireEvent.change(screen.getByLabelText("INDmoney report"), { target: { files: [file] } });
+    fireEvent.submit(button.closest("form")!);
+    await screen.findByRole("button", { name: "Discard this preview" });
+    expect(sent[0].url).toBe("/api/imports/preview?name=trade+book.csv&only=indmoney");
+  });
+
   it("discards a preview", async () => {
     show();
     upload();

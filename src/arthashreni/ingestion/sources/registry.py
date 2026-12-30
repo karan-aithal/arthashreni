@@ -160,7 +160,17 @@ _SPECS: list[SourceSpec] = [
         terms_url="https://www.alphavantage.co/support/",
         notes="Not built: terms not re-read (feasibility open item 3).",
     ),
-    SourceSpec("indmoney_stmt", "INDmoney statement prices", "indmoney", "US prices last resort", "none", 3),
+    SourceSpec(
+        "indmoney_stmt",
+        "INDmoney statement prices",
+        "indmoney",
+        "US prices last resort",
+        "none",
+        3,
+        adapter="manual_indmoney",
+        enabled=True,
+        notes="Market prices of an uploaded Holdings Report (ADR-0051); nothing is fetched.",
+    ),
     SourceSpec(
         "manual_prices",
         "Manual price/NAV CSV",

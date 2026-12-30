@@ -15,7 +15,7 @@ const KINDS = {
   broker: { legend: "Investment statement", file: "File", button: "Preview", accept: ".csv,.xlsx",
     about: "A Zerodha Console tradebook (Coin funds: segment Mutual Funds), or a CSV template, as .csv or .xlsx." },
   indmoney: { legend: "US stocks (INDmoney)", file: "INDmoney report", button: "Preview US stocks", accept: ".xlsx",
-    about: "The Trades Report or the Holdings Report from INDmoney, as .xlsx. Upload the Trades Report first, covering every year since you opened the account, then any splits, then the Holdings Report. The report has no rupee rate, so the cost in rupees uses the public reference rate of each trade day." },
+    about: "Three INDmoney files, as .xlsx, one at a time and in this order: the Trades Report, the Holdings Report, then the US stocks tax report. Add each to the ledger before you upload the next. Stocks, splits and the public USD/INR rates are set up from the files. Upload a new Holdings Report to refresh the prices." },
   cas: { legend: "Mutual fund or demat statement (CAS)", file: "CAS file", button: "Preview CAS", accept: ".pdf",
     about: "The CAS PDF from CAMS or KFintech (choose the detailed one, with transactions), or from NSDL or CDSL (holdings only). The password is used for this one read and is not kept. New folios and funds are added from the file." },
   deposit: { legend: "Post office recurring deposit (RD)", file: "RD file", button: "Preview RD", accept: ".xls",
@@ -36,7 +36,7 @@ export function UploadStatement({ kind = "broker", accounts = [], onPreview }: {
     setBusy(true);
     setMessage("Reading the file…");
     try {
-      const query = new URLSearchParams(kind === "broker" ? { name: file.name, account } : { name: file.name });
+      const query = new URLSearchParams({ name: file.name, ...(kind === "broker" ? { account } : kind === "indmoney" ? { only: "indmoney" } : {}) });
       const secret: Record<string, string> = field?.value ? { "X-Statement-Password": encodeURIComponent(field.value) } : {};
       const res = await post<{ batch_id: number; message: string }>(`/imports/preview?${query}`, file, secret);
       if (field) field.value = "";

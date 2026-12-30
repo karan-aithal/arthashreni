@@ -36,6 +36,7 @@ from arthashreni.ingestion.sources.contract import (
     SourceUnavailable,
     Window,
 )
+from arthashreni.ingestion.sources.registry import sync_registry
 from arthashreni.ledger.assets import UnknownAsset, resolve_asset
 
 log = logging.getLogger(__name__)
@@ -263,6 +264,44 @@ def _store_batch(
         else:
             placed.append(("fx" if table == "fx_rates" else "price", row_id, value, obs.valid_at))
     return placed
+
+
+STATEMENT_NOTE = "market price printed in an INDmoney Holdings Report; the time of day is not stated"
+
+
+def store_statement_price(db: Session, asset_id: int, day: date, close: Decimal, batch_id: int) -> None:
+    """The market price an INDmoney Holdings Report prints (ADR-0051), with the checks of a fetched one and in
+    the transaction of the import. Always `estimated`: it may not be the close of the day."""
+    sid = "indmoney_stmt"
+    sync_registry(db)
+    ticker, currency = db.execute(
+        text("SELECT ticker, currency FROM ref.assets WHERE id = :a"), {"a": asset_id}
+    ).one()
+    obs = PriceObs(
+        asset_ref=f"TICKER:{ticker}", valid_at=day, close=close, currency=currency, price_type="STATEMENT"
+    )
+    if _exists_price(db, asset_id, obs, sid)[0]:
+        return
+    verdict, check = _verdict(db, obs, asset_id)
+    held = verdict.status is QualityStatus.QUARANTINED
+    row_id = store.insert_price(
+        db,
+        asset_id=asset_id,
+        valid_at=day,
+        close=close,
+        currency=currency,
+        price_type=obs.price_type,
+        source_id=sid,
+        status=QualityStatus.QUARANTINED if held else QualityStatus.ESTIMATED,
+        notes=[STATEMENT_NOTE, *([verdict.note] if verdict.note else [])],
+        import_batch_id=batch_id,
+    )
+    if held and check:
+        detail = {"obs": obs.model_dump(mode="json"), "reason": verdict.note}
+        store.quarantine(db, "prices", str(row_id), check, detail, sid)
+    else:
+        _cross_check_prices(db, [("price", row_id, close, day)], RunResult(sid, "OK"))
+    mark_source(db, sid, True)
 
 
 def _cross_check_fx(db: Session, dates: set[date], result: RunResult) -> None:

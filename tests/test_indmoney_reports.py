@@ -58,16 +58,30 @@ def trades(
     return path
 
 
-def holdings(path: Path, units: float) -> Path:
+def holdings(
+    path: Path, units: float, day: str = "2026-12-29", price: float | None = 260, value: float | None = None
+) -> Path:
     wb = Workbook()
     ws = wb.active
     assert ws is not None
     ws.append(["Holdings Details"])
-    ws.append(["As Of Date", "2026-12-29"])
+    ws.append(["As Of Date", day])
     ws.append(["Account Number", "000000000"])
     ws.append([])
-    ws.append(["Symbol", "Name", "Quantity", "($) Cost Price", "($) Invested Value", "($) Market Price"])
-    ws.append(["UST", "Us Test", units, 250, 3.09, 260])
+    ws.append(
+        [
+            "Symbol",
+            "Name",
+            "Quantity",
+            "($) Cost Price",
+            "($) Invested Value",
+            "($) Market Price",
+            "($) Market Value",
+        ]
+    )
+    if value is None and price is not None:
+        value = round(units * price, 4)
+    ws.append(["UST", "Us Test", units, 250, 3.09, price, value])
     ws.append(["Disclaimer:-"])
     ws.append(NOTE)
     wb.save(path)
@@ -128,4 +142,17 @@ def test_a_holdings_report_names_its_own_date(tmp_path: Path, res: FakeResolver)
     assert len(out.rows) == 1
     h = out.rows[0].candidate
     assert isinstance(h, NewStatementHolding)
-    assert (h.as_of, h.units) == (date(2026, 12, 29), D("0.01234568"))
+    assert (h.as_of, h.units, h.price) == (date(2026, 12, 29), D("0.01234568"), D(260))
+    assert "saves its market prices for 2026-12-29" in out.warnings[0]
+
+
+def test_a_holding_whose_price_cannot_be_trusted(tmp_path: Path, res: FakeResolver) -> None:
+    wrong = indmoney.parse_holdings(holdings(tmp_path / "w.xlsx", 2, value=99), res, "US").rows[0]
+    assert wrong.status == "REJECTED" and "quantity x price = 520.0000" in (wrong.reason or "")
+    assert (
+        indmoney.parse_holdings(holdings(tmp_path / "z.xlsx", 2, price=0), res, "US").rows[0].candidate
+        is None
+    )
+    out = indmoney.parse_holdings(holdings(tmp_path / "n.xlsx", 2, price=None), res, "US")
+    h = out.rows[0].candidate  # the units still count
+    assert isinstance(h, NewStatementHolding) and h.price is None and out.warnings == []

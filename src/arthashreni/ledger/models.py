@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from arthashreni.ledger.types import (
     CASH_SIGN,
@@ -110,6 +110,7 @@ class NewStatementHolding(BaseModel):
     as_of: date
     units: Decimal
     source_document: str
+    price: Decimal | None = Field(default=None, gt=0)  # the market price the statement prints (ADR-0051)
 
     @field_validator("units")
     @classmethod

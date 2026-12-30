@@ -3,28 +3,27 @@
 Uploading only previews. Rows reach the ledger when the investor commits the batch (C4), and a batch with
 blocking, ambiguous or rejected rows cannot be committed from here. Nothing is sent to a broker."""
 
-import csv
 import json
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import unquote
 from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 
 from arthashreni.api.auth import RequireSession
 from arthashreni.api.serialize import jsonable
 from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.dq.measured import Measured, QualityStatus, day_stamp
+from arthashreni.ingestion import detect, indmoney
 from arthashreni.ingestion.pipeline import commit_batch, preview_file, reject_batch
-from arthashreni.ingestion.setup_csv import load_assets
+from arthashreni.ingestion.sources.ingest import backfill_fx
 from arthashreni.ingestion.tables import MAX_FILE_BYTES
 from arthashreni.ledger.types import LedgerError
 
@@ -58,11 +57,34 @@ def accounts(_: RequireSession) -> list[str]:
         return [r.label for r in rows]
 
 
+RATE_MARGIN = timedelta(days=5)  # as old as a rate may be (ADR-0050)
+
+
+def _fetch_old_rates(path: Path, kind: str | None) -> None:
+    """Fetch the USD/INR rates a US report needs, from its first purchase on (ADR-0052). Only dates are sent,
+    and only to the consented source. Without a rate the preview says which day lacks one."""
+    if kind not in (detect.INDMONEY_TRADES, detect.INDMONEY_TAX):
+        return
+    first, today = indmoney.first_day(path, tax=kind == detect.INDMONEY_TAX), date.today()
+    if first is None or first > today:
+        return
+    with session_scope() as db:
+        known = db.execute(
+            text(
+                "SELECT 1 FROM fx_rates WHERE rate_type = 'FBIL_REF' AND valid_at BETWEEN :a AND :b LIMIT 1"
+            ),
+            {"a": first - RATE_MARGIN, "b": first},
+        ).scalar()
+    if known is None:
+        backfill_fx(get_settings().dataset, today, first - RATE_MARGIN)
+
+
 @router.post("/imports/preview", status_code=201)
 def preview(
     body: Annotated[bytes, Depends(upload_body)],
     name: Annotated[str, Query(min_length=1, max_length=200)],
     account: str | None = None,
+    only: Literal["indmoney"] | None = None,
     # a header, because addresses end up in the access log; used for this one read and never stored
     x_statement_password: Annotated[str | None, Header()] = None,
 ) -> UploadOut:
@@ -75,6 +97,12 @@ def preview(
         path = Path(tmp) / file_name
         path.write_bytes(body)
         try:
+            kind = detect.detect_format(path)
+            if only == "indmoney" and kind not in detect.INDMONEY_REPORTS:
+                raise HTTPException(
+                    422, "this is not an INDmoney Trades Report, Holdings Report or US stocks tax report"
+                )
+            _fetch_old_rates(path, kind)
             with session_scope() as db:
                 res = preview_file(
                     db, get_settings().dataset, path, account=account or None, password=password
@@ -84,28 +112,6 @@ def preview(
     if res.batch_id is None:
         raise HTTPException(422, res.message)
     return UploadOut(batch_id=res.batch_id, message=res.message)
-
-
-class AddedOut(BaseModel):
-    added: int
-
-
-@router.post("/assets/load", status_code=201)
-def load_asset_list(body: Annotated[bytes, Depends(upload_body)]) -> AddedOut:
-    """Register the shares and ETFs of a CSV list (ADR-0050), as `asset load` does. Known ones are skipped.
-    A report names only tickers; the exchange and the kind of asset are never guessed from them."""
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "assets.csv"
-        path.write_bytes(body)
-        try:
-            with session_scope() as db:
-                return AddedOut(added=load_assets(db, get_settings().dataset, path))
-        except KeyError as exc:
-            raise HTTPException(422, f"the list has no column {exc}") from exc
-        except DBAPIError as exc:
-            raise HTTPException(422, "a row has an unknown asset class, exchange or currency") from exc
-        except (ValueError, ArithmeticError, csv.Error) as exc:
-            raise HTTPException(422, f"could not read the list: {exc}") from exc
 
 
 def _stated(candidate: dict[str, Any], key: str, on: str, row_id: int) -> Measured[Decimal] | None:

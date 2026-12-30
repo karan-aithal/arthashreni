@@ -17,7 +17,7 @@ Legend for **Automation**: `yes` = terms or official docs allow scripted access 
 | `broker_fx` | INDmoney statement FX | FX (actual) | manual file | none | — | personal | 1 (cost FX) | yes |
 | `tiingo_eod` | Tiingo EOD API | US prices | yes | personal API key | 50 req/hour, 1,000 req/day, 500 unique symbols/month, 1 GB/month | "Internal Use Only"; may not display or share data with another person | 1 | yes |
 | `alphavantage_eod` | Alpha Vantage | US prices fallback | yes | personal API key | 25 req/day | not re-checked beyond quota | 2 | yes |
-| `indmoney_stmt` | INDmoney statement prices | US prices last resort | manual file | none | — | personal | 3 | yes |
+| `indmoney_stmt` | INDmoney statement prices (Holdings Report, ADR-0051) | US prices last resort | manual file | none | — | personal | 3 | yes |
 | `sec_companyfacts` | SEC EDGAR XBRL `companyfacts` | US fundamentals | yes | none; declared User-Agent with contact email | max 10 req/s; no crawling | public data | 1 | yes |
 | `nse_bhavcopy` | NSE daily price files | IN ETF/stock prices | **no** (ToU prohibits automated collection without written consent) | — | — | — | — | no |
 | `bse_bhavcopy` | BSE bhavcopy | IN ETF/stock prices | manual (no clause found permitting automation) | — | — | not verified | 3 | manual only |

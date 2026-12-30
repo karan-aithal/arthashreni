@@ -1,6 +1,6 @@
 # ADR-0050: Reading the real INDmoney reports
 
-Status: Accepted by the investor, 2026-12-30. Changes no Part A invariant. Closes the layout question of V15 for two reports.
+Status: Accepted by the investor, 2026-12-30. Changes no Part A invariant. Closes the layout question of V15 for two reports. ADR-0052 replaces the stock list, the split file and the separate rate fetch.
 
 ## Context
 The INDmoney parser was written against an invented layout. The reader was then written from the investor's real exports: Trades Report and Holdings Report (XLSX), Monthly Account Statement (PDF) and Tax Report (XLSX).
@@ -20,6 +20,6 @@ The INDmoney parser was written against an invented layout. The reader was then 
 - The cost in rupees is an estimate: the bank's rate and transfer fees are not in these files.
 - Splits are not in the reports. They are imported as corporate actions; a missing one shows as a reconciliation difference.
 - Dividends and deposits are not read yet. Money sent to INDmoney goes to a balance first, so a bank payment (ADR-0048) usually stays "not in the portfolio" even after its trades are imported.
-- The market price in the Holdings Report is not imported. Without a price source a US stock is listed at its cost and left out of the portfolio's value, which is then marked estimated.
+- The market price in the Holdings Report was not imported at first; ADR-0051 adds it.
 - Sales have not been seen in a real file. The layout of a sale is assumed to match a purchase.
 - US-listed ETFs of NYSE Arca are registered under XNYS, because the asset table knows only XNYS and XNAS for the US.
