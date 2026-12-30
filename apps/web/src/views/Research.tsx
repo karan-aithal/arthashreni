@@ -10,7 +10,7 @@ export function ResearchView({ r }: { r: Research }) {
       <h2>IPOs</h2>
       <div className="scroll"><table>
         <caption>IPO checklist and classification</caption>
-        <thead><tr><th scope="col">IPO</th><th scope="col">Board</th><th scope="col">Status</th><th scope="col">Your classification</th><th scope="col">Minimum application</th><th scope="col">Recorded facts</th><th scope="col">Missing facts</th></tr></thead>
+        <thead><tr><th scope="col">IPO</th><th scope="col">Board</th><th scope="col">Status</th><th scope="col">Your classification</th><th scope="col" className="n">Minimum application</th><th scope="col">Recorded facts</th><th scope="col">Missing facts</th></tr></thead>
         <tbody>{r.ipos.map((i) => (
           <tr key={i.ref}><th scope="row">{i.ref}</th><td>{i.board}</td><td>{i.status}</td><td>{i.research_class}</td>
             <td><Num m={i.min_lot} kind="inr" /></td>

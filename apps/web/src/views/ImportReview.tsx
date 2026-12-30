@@ -12,7 +12,7 @@ export function ImportReviewView({ d }: { d: ImportDetail }) {
       {d.warnings.length > 0 && <ul>{d.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
       <div className="scroll"><table>
         <caption>Rows in {d.file_name}</caption>
-        <thead><tr><th scope="col">Row</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Asset</th><th scope="col">Quantity</th><th scope="col">Price</th><th scope="col">Net cash (INR)</th><th scope="col">Note</th></tr></thead>
+        <thead><tr><th scope="col">Row</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Asset</th><th scope="col" className="n">Quantity</th><th scope="col" className="n">Price</th><th scope="col" className="n">Net cash (INR)</th><th scope="col">Note</th></tr></thead>
         <tbody>{d.rows.map((r) => (
           <tr key={r.row_no}><td>{r.row_no}</td><td>{r.status}</td><td>{r.date ?? "—"}</td><td>{r.type}</td><td>{r.asset ?? "—"}</td>
             <td><Num m={r.quantity ?? undefined} dp={3} /></td><td><Num m={r.price ?? undefined} dp={4} /></td><td><Num m={r.net_cash_inr ?? undefined} kind="inr" /></td>

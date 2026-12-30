@@ -63,3 +63,4 @@ Changing a Part A invariant requires a `Proposed` ADR and investor approval befo
 | 0056 | US price history and splits (extends 0023, 0026) | Accepted |
 | 0057 | US purchases against an index fund (extends 0024) | Accepted |
 | 0058 | Small holdings and the risk level (amends 0026) | Accepted |
+| 0059 | Dense desk UI (amends 0028) | Accepted |

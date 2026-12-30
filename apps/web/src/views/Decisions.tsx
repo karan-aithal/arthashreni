@@ -10,8 +10,8 @@ export function DecisionsView({ d }: { d: Decisions }) {
         <div className="scroll"><table>
           <caption>Decision history</caption>
           <thead><tr>
-            <th scope="col">Month</th><th scope="col">Line</th><th scope="col">Recommended</th><th scope="col">Decision</th>
-            <th scope="col">Your amount</th><th scope="col">Reason</th><th scope="col">Decided at</th>
+            <th scope="col">Month</th><th scope="col">Line</th><th scope="col" className="n">Recommended</th><th scope="col">Decision</th>
+            <th scope="col" className="n">Your amount</th><th scope="col">Reason</th><th scope="col">Decided at</th>
           </tr></thead>
           <tbody>{d.items.map((x) => (
             <tr key={x.id}>

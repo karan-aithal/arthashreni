@@ -1,0 +1,2 @@
+// Holds roughly the space the figures will take, so the page does not jump when they arrive.
+.loading { box-sizing: border-box; min-height: 12rem; padding: 0.75rem 1rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }

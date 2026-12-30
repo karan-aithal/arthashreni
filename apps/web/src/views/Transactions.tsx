@@ -24,7 +24,7 @@ export function TransactionsView({
       <p>{t.dataset} dataset. The effective ledger view (corrections applied); showing {t.items.length} of {t.total}.</p>
       <div className="scroll"><table>
         <caption>Transactions</caption>
-        <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Asset</th><th scope="col">Account</th><th scope="col">Quantity</th><th scope="col">Price</th><th scope="col">Fees</th><th scope="col">Net cash (INR)</th></tr></thead>
+        <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Asset</th><th scope="col">Account</th><th scope="col" className="n">Quantity</th><th scope="col" className="n">Price</th><th scope="col" className="n">Fees</th><th scope="col" className="n">Net cash (INR)</th></tr></thead>
         <tbody>{t.items.map((x) => (
           <tr key={x.id}><td>{x.trade_date}</td><td>{x.type}{x.corrects_id ? ` (corrects #${x.corrects_id})` : ""}</td><td>{x.asset ?? "—"}</td><td>{x.account}</td>
             <td><Num m={x.quantity} dp={3} /></td><td><Num m={x.price} dp={4} /></td><td><Num m={x.fees} dp={2} /></td><td><Num m={x.net_cash_inr} kind="inr" /></td></tr>))}
