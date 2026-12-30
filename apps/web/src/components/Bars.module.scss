@@ -1,0 +1,10 @@
+.bar { position: relative; display: block; min-width: 6rem; height: 0.875rem; margin-top: 0.1875rem; background: var(--page); border-radius: 2px; overflow: hidden; }
+.band { position: absolute; inset-block: 0; background: var(--band); border-inline: 2px solid var(--edge); box-sizing: border-box; }
+.fill { position: absolute; left: 0; top: 0.25rem; height: 0.375rem; background: var(--fill); }
+.fill[data-doubtful="true"] { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--panel) 3px 5px); }
+.signed {
+  &::after { content: ""; position: absolute; left: 50%; inset-block: 0; width: 1px; background: var(--edge); }
+  .fill { left: 50%; }
+  .fill[data-loss="true"] { left: auto; right: 50%; background-color: var(--loss); }
+}
+.none { color: var(--muted); font-size: 0.75rem; }

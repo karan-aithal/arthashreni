@@ -75,3 +75,35 @@ export function categoryName(id: string): string {
   const words = id.replaceAll("_", " ");
   return words === "emi" ? "EMI" : words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+const NAMES: Record<string, string> = {
+  MF: "Mutual funds", EQUITY_IN: "Indian stocks", EQUITY_US: "US stocks", ETF_IN: "Indian ETFs", ETF_US: "US ETFs",
+  GOLD_ETF: "Gold ETFs", SILVER_ETF: "Silver ETFs", SGB: "Sovereign gold bonds", RD: "Recurring deposits", CASH: "Cash",
+  IN: "India", US: "United States", UNKNOWN: "Not known", NORMAL: "Normal", CAUTION: "Caution",
+  top3_weight: "Weight of the three largest holdings", foreign_share: "Foreign share", band_breach: "Outside the policy range",
+  holding_drawdown: "Fall from its peak", correlation_rise: "Rise in correlation", idx_drawdown: "Index fall from its peak", idx_vol: "Index volatility",
+  usdinr_move: "Move in USD/INR", emergency_months: "Months covered by the emergency fund",
+};
+const SCOPES = new Set(["portfolio", "asset_class", "country", "currency"]); // where a signal looks; its name already says it
+
+/** An API code in plain words: "HIGH_RISK" as "High risk", "band_breach:asset_class:MF" as "Outside the policy range: Mutual funds". */
+export function words(code: string): string {
+  const parts = code.split(":").filter((p, i) => i === 0 || !SCOPES.has(p)).map((p) => NAMES[p] ?? (p.includes("_") ? p.replaceAll("_", " ").toLowerCase() : p));
+  const text = parts.join(": ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2026-11-01" as "November 2026". */
+export function fmtMonth(iso: string): string {
+  return `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7)} ${iso.slice(0, 4)}`;
+}
+
+/** Orders two decimal strings exactly, without a float. */
+export function compareDecimal(a: string, b: string): number {
+  const dp = Math.max(...[a, b].map((s) => (plain(s).split(".")[1] ?? "").length));
+  const whole = (s: string) => BigInt((roundDecimal(s, dp) ?? "0").replace(".", ""));
+  const [x, y] = [whole(a), whole(b)];
+  return x < y ? -1 : x > y ? 1 : 0;
+}
