@@ -181,6 +181,7 @@ def detail(_: RequireSession, batch_id: int) -> dict[str, Any]:
 class CommitOut(BaseModel):
     inserted: int
     open_differences: int
+    differing: list[str]  # the holdings, by name
 
 
 @router.post("/imports/{batch_id}/commit")
@@ -189,9 +190,18 @@ def commit(_: RequireSession, batch_id: int) -> CommitOut:
     try:
         with session_scope() as db:
             res = commit_batch(db, batch_id)
+            names = db.execute(
+                text("SELECT name FROM ref.assets WHERE id = ANY(:i) ORDER BY name"),
+                {"i": [d.asset_id for d in res.open_differences]},
+            ).scalars()
+            differing = [str(n) for n in names]
     except LedgerError as exc:
         raise HTTPException(409, str(exc)) from exc
-    return CommitOut(inserted=sum(res.inserted.values()), open_differences=len(res.open_differences))
+    return CommitOut(
+        inserted=sum(res.inserted.values()),
+        open_differences=len(res.open_differences),
+        differing=differing,
+    )
 
 
 @router.post("/imports/{batch_id}/reject", status_code=200)

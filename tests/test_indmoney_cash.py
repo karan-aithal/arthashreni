@@ -5,9 +5,10 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 
 from arthashreni.analytics.valuation import income_and_costs
+from arthashreni.core.config import get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.ingestion import detect, indmoney
 from arthashreni.ingestion.common import ParsedFile
@@ -156,3 +157,49 @@ def test_trades_of_earlier_years_can_follow_the_holdings(
     old = buy("2025-02-03", "LATE", 0.25, 36)
     d = f.preview(trades(tmp_path / "old.xlsx", old, buys=9))
     assert f.commit(d) == {"inserted": 1, "open_differences": 0}
+
+
+def test_overlapping_and_changed_reports_add_nothing_twice(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+    rates: list[str],  # noqa: F811
+) -> None:
+    f = Flow(client)
+    first = [buy("2026-07-06", "TWIN", 0.1, 50), buy("2026-07-06", "TWIN", 0.1, 50)]
+    f.commit(f.preview(trades(tmp_path / "a.xlsx", *first, buys=10, fees=0.02)))
+    later = buy("2026-07-07", "TWIN", 0.1, 50)
+    # a longer report: the two equal purchases of one day are known, only the later one is new
+    d = f.preview(trades(tmp_path / "b.xlsx", later, *first, buys=15, fees=0.03))
+    assert [r["status"] for r in d["rows"]] == ["NEW", "DUPLICATE", "DUPLICATE"]
+    other = f.preview(
+        trades(tmp_path / "c.xlsx", *first, later, buys=15, fees=0.03)
+    )  # previewed side by side
+    assert f.commit(d)["inserted"] == 1
+    r = client.post(f"/imports/{other['id']}/commit")
+    assert r.status_code == 409 and "added from another file after this preview" in r.text
+    f.reject(other)
+
+    pay = ("TWIN", "Twin Corp", "2026-08-21", 0.10, 0.02, 0.08)
+    f.commit(f.preview(dividends(tmp_path / "e.xlsx", pay)))
+    d = f.preview(dividends(tmp_path / "g.xlsx", (*pay[:4], 0.03, 0.07)))  # the tax was revised
+    assert d["rows"][0]["status"] == "AMBIGUOUS" and not d["can_commit"]
+    assert "already gave this DIVIDEND for 2026-08-21 with other figures" in d["rows"][0]["reason"]
+
+
+def test_a_day_that_was_not_over_can_still_grow(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+    rates: list[str],  # noqa: F811
+) -> None:
+    f, day = Flow(client), "2026-07-08"
+    f.commit(f.preview(trades(tmp_path / "a.xlsx", buy(day, "GROW", 0.1, 50), buys=5)))
+    with create_engine(get_settings().db_owner_url.get_secret_value()).begin() as db:
+        db.execute(
+            text(
+                "UPDATE demo.import_batches SET received_at = '2026-07-08 23:00+05:30' WHERE id = "
+                "(SELECT max(id) FROM demo.import_batches)"
+            )
+        )
+    both = [buy(day, "GROW", 0.1, 50), buy(day, "GROW", 0.2, 51)]
+    d = f.preview(trades(tmp_path / "b.xlsx", *both, buys=15.2, fees=0.02))
+    assert [r["status"] for r in d["rows"]] == ["DUPLICATE", "NEW"]

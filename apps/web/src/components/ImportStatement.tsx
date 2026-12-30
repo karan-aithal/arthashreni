@@ -22,6 +22,36 @@ const KINDS = {
     about: "The deposit's transaction history from the post office's internet banking, as .xls. The file names its own deposit, so a new one is added by itself." },
 };
 
+// ADR-0054: fees feed the cost rule through config/costs.toml; the tax lines are for reading only.
+function UsCostsAndTax() {
+  return (
+    <details>
+      <summary>Costs and tax on US stocks</summary>
+      <p>Costs, used by the monthly review:</p>
+      <ul>
+        <li>Brokerage (Plan A): 0.25% of each trade, SIPs too, at most $25, plus 18% GST. Each part is rounded up to a cent, so a very small trade pays more than 0.25%.</li>
+        <li>Exchange rate: the bank adds 0.5% to 1.2%, as INDmoney states it. The review uses 1.2%. Your own rate is in the Deposit and Withdrawal Report.</li>
+        <li>GST on the conversion, taken from each deposit: ₹45 up to ₹25,000. Larger deposits pay the rates below.</li>
+      </ul>
+      <p>GST on currency conversion is 18% of a taxable value that depends on the amount:</p>
+      <ul>
+        <li>Up to ₹1 lakh: taxable value 1%, at least ₹250. GST 0.18%, at least ₹45.</li>
+        <li>₹1 lakh to ₹10 lakh: taxable value ₹1,000 + 0.5% of the part above ₹1 lakh. GST ₹180 + 0.09% of that part.</li>
+        <li>Above ₹10 lakh: taxable value ₹5,500 + 0.1% of the part above ₹10 lakh, at most ₹60,000. GST ₹990 + 0.018% of that part, at most ₹10,800.</li>
+      </ul>
+      <p>Sources: <a href="https://www.federal.bank.in/documents/d/guest/forex-and-trade-service-charges-with-effect-from-07-09-2026" rel="noreferrer" target="_blank">Federal Bank&apos;s forex charges</a> for the GST and <a href="https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter4/rule32_v1.00.html" rel="noreferrer" target="_blank">GST rule 32</a> for the taxable value. Federal Bank does not publish its exchange-rate margin for INDmoney there.</p>
+      <p>Tax, as <a href="https://www.indmoney.com/learn/us-stocks/tax-on-us-stocks" rel="noreferrer" target="_blank">INDmoney states it</a> (read on 30 December 2026). Only the dividend rate is checked against an official source, the IRS. The app calculates no tax from these lines; ask a tax adviser before you file.</p>
+      <ul>
+        <li>Dividends: the US withholds 25%. They are also taxed in India at your slab rate, with credit for the US tax through Form 67. For income from April 2026 on, Form 44 is reported to replace it.</li>
+        <li>Shares sold after more than 24 months: 12.5%, plus surcharge and cess. Sold earlier: your slab rate.</li>
+        <li>Rupee values for tax: the dollars are converted at the SBI TT buying rate of the last day of the month before the sale or the dividend. The app&apos;s own values use the reference rate, so they differ.</li>
+        <li>Money sent abroad (LRS): 20% TCS on the part above ₹10 lakh in a financial year, which counts towards your tax.</li>
+        <li>Foreign shares go in Schedule FA of your tax return every year, even without a sale or a gain. It covers the calendar year.</li>
+      </ul>
+    </details>
+  );
+}
+
 export function UploadStatement({ kind = "broker", accounts = [], onPreview }: { kind?: keyof typeof KINDS; accounts?: string[]; onPreview: (id: number) => void }) {
   const k = KINDS[kind];
   const [file, setFile] = useState<File | null>(null);
@@ -67,6 +97,7 @@ export function UploadStatement({ kind = "broker", accounts = [], onPreview }: {
         {kind === "cas" && <label>CAS password <input name="password" type="password" required autoComplete="off" /></label>}
         <button type="submit">{k.button}</button>
       </fieldset>
+      {kind === "indmoney" && <UsCostsAndTax />}
       <p role="status">{message}</p>
     </form>
   );
@@ -95,8 +126,8 @@ export function ReviewImport({ id, onDone }: { id: number; onDone: () => void })
   function add(rows: number) {
     if (!window.confirm(`Add ${rows} row(s) to the ledger? Ledger rows can be corrected later but not deleted.`)) return;
     void run(async () => {
-      const r = await post<{ inserted: number; open_differences: number }>(`/imports/${id}/commit`);
-      const differences = r.open_differences ? ` Differences from statements to resolve: ${r.open_differences}.` : "";
+      const r = await post<{ inserted: number; open_differences: number; differing: string[] }>(`/imports/${id}/commit`);
+      const differences = r.open_differences ? ` This is about your whole ledger, not only this file: ${r.open_differences} holding(s) have other units on a statement than in the ledger (${r.differing.join(", ")}). Usually a report with earlier purchases is not uploaded yet. The monthly review waits until this is resolved.` : "";
       return `Added ${r.inserted} row(s) to the ledger.${differences}`;
     });
   }
