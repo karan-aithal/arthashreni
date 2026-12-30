@@ -142,6 +142,21 @@
     {
       "calls_today": 0,
       "consented": false,
+      "daily_quota": 20,
+      "enabled": true,
+      "freshness": null,
+      "freshness_note": null,
+      "id": "rbi_fbil",
+      "last_failure_at": null,
+      "last_success_at": null,
+      "latest_valid_at": null,
+      "name": "FBIL USD/INR reference rate on RBI's home page",
+      "pending_quarantine": 0,
+      "state": "not_consented"
+    },
+    {
+      "calls_today": 0,
+      "consented": false,
       "daily_quota": 8,
       "enabled": true,
       "freshness": null,
