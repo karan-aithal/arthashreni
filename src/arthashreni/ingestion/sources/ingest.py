@@ -15,7 +15,7 @@ from arthashreni.core.config import Dataset, get_settings
 from arthashreni.db.session import session_scope
 from arthashreni.ingestion.sources.amfi import AmfiNav, AmfiNavHistory
 from arthashreni.ingestion.sources.contract import Adapter, Window
-from arthashreni.ingestion.sources.fx import Fbil, SbiTt
+from arthashreni.ingestion.sources.fx import Fbil, RbiFbil, SbiTt
 from arthashreni.ingestion.sources.http import Http
 from arthashreni.ingestion.sources.news import FEEDS, run_feed
 from arthashreni.ingestion.sources.registry import SPECS, SourceSpec, sync_registry
@@ -29,11 +29,12 @@ LOOKBACK_DAYS = {
     "amfi_nav": 0,
     "sbi_tt_archive": 14,
     "fbil_ref": 14,
+    "rbi_fbil": 0,
     "tiingo_eod": 10,
     "sec_companyfacts": 1100,
     **dict.fromkeys(FEEDS, 0),
 }
-AUTOMATED = ("amfi_nav", "sbi_tt_archive", "fbil_ref", "tiingo_eod", "sec_companyfacts", *FEEDS)
+AUTOMATED = ("amfi_nav", "sbi_tt_archive", "fbil_ref", "rbi_fbil", "tiingo_eod", "sec_companyfacts", *FEEDS)
 
 
 @dataclass(frozen=True)
@@ -121,6 +122,8 @@ def plan(
             adapter = SbiTt(http())
         elif sid == "fbil_ref":
             adapter = Fbil(http())
+        elif sid == "rbi_fbil":
+            adapter = RbiFbil(http())
         elif sid == "tiingo_eod":
             key = SecretStr("offline") if offline else settings.tiingo_api_key
             if not targets["us"]:

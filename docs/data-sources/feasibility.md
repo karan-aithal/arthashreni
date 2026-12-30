@@ -13,6 +13,7 @@ Legend for **Automation**: `yes` = terms or official docs allow scripted access 
 | `cas_nav` | NAV/units in CAMS/KFintech CAS | MF NAV fallback | manual file | PDF password per import | — | personal | 2 | yes |
 | `sbi_tt_archive` | `sahilgupta/sbi-fx-ratekeeper` CSV | FX (SBI TT buy) | yes (public GitHub, MIT) | none | 1 fetch/day | MIT; data originates from SBI, unofficial | 1 (tax FX) | yes |
 | `fbil_ref` | FBIL USD/INR reference rate (provider: Frankfurter; series: FBIL) | FX (reference) | yes (Frankfurter public API, no key) | none | no daily/monthly cap; abuse rate-limited; we use 1 req/day | Frankfurter: provider data subject to FBIL terms (FBIL terms page unreadable) | 1 (analytics FX) | yes |
+| `rbi_fbil` | FBIL USD/INR reference rate on RBI's home page (series: FBIL) | FX (reference) | yes (public page, no login) | none | none stated; we use 1 req/day | RBI: accurate reproduction allowed with RBI acknowledged. FBIL: no commercial use without written permission | 1 (newest day) | yes |
 | `fbil_manual` | FBIL rates entered by hand | FX (reference) fallback | manual CSV | none | — | — | 2 | yes |
 | `broker_fx` | INDmoney statement FX | FX (actual) | manual file | none | — | personal | 1 (cost FX) | yes |
 | `tiingo_eod` | Tiingo EOD API | US prices | yes | personal API key | 50 req/hour, 1,000 req/day, 500 unique symbols/month, 1 GB/month | "Internal Use Only"; may not display or share data with another person | 1 | yes |
@@ -54,7 +55,9 @@ Legend for **Automation**: `yes` = terms or official docs allow scripted access 
 - Use the FBIL-provider endpoint only, never Frankfurter's default blended rate (that is Frankfurter's own calculation, not FBIL). Store as `FBIL_REF` with source `fbil_ref` and a note "via Frankfurter mirror".
 - The mirror lagged about a week on 2026-11-11, so the E3 staleness check will often mark it `stale`; that is the correct result. Manual CSV stays as fallback.
 - **Trap:** Frankfurter's provider key `SBI` is Sedlabanki Islands (Iceland's central bank), not State Bank of India. Never use it for `SBI_TT_BUY`.
-- Remaining open: FBIL's own terms of use.
+- **The delay is FBIL's, not the mirror's (checked 2026-12-31):** FBIL's own public data also ended on 2026-12-23, the same day as the mirror. No reason is stated.
+- **Newest day (`rbi_fbil`, ADR-0055):** https://www.rbi.org.in/ prints the FBIL rate with its date (93.6496 for 2026-12-30, "Source : FBIL"). RBI's disclaimer allows accurate reproduction with acknowledgement. Its `robots.txt` answers "Unauthorised Access" (HTTP 418), so it could not be read.
+- FBIL's data page says: "FBIL does not authorize commercial use of the data available in its website without written permission". Personal use here is not commercial. A full terms page was not found.
 
 ### Tiingo (`tiingo_eod`)
 - https://www.tiingo.com/about/pricing (checked 2026-11-11): Starter (free) — 50 requests/hour, 1,000/day, 500 unique symbols/month, 1 GB/month; licence "Internal Use Only"; you "may not display or share the data with another person or organization".

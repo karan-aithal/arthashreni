@@ -110,7 +110,7 @@ uv run arthashreni reconcile accept ID --reason "..."   # only with a recorded r
 Nothing is fetched until you consent per source. In `.env`:
 
 ```
-ARTHA_CONSENTED_SOURCES=amfi_nav,sbi_tt_archive,fbil_ref,tiingo_eod,sec_companyfacts,rss_rbi,rss_sebi,rss_fed   # only the ones you accept
+ARTHA_CONSENTED_SOURCES=amfi_nav,sbi_tt_archive,fbil_ref,rbi_fbil,tiingo_eod,sec_companyfacts,rss_rbi,rss_sebi,rss_fed   # only the ones you accept
 ARTHA_TIINGO_API_KEY=...            # personal key, never committed
 ARTHA_SEC_USER_AGENT="Your Name your.email@example.com"   # sent to the SEC only
 ```

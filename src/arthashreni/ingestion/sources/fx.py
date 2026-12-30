@@ -1,8 +1,10 @@
-"""USD/INR series: SBI TT buying (unofficial archive) and FBIL reference (Frankfurter FBIL provider)."""
+"""USD/INR series: SBI TT buying (unofficial archive) and FBIL reference (RBI home page for the newest day,
+Frankfurter's FBIL provider for the history)."""
 
 import csv
 import io
 import json
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -33,6 +35,13 @@ SBI_HEADER = [
     "CN SELL",
 ]
 FBIL_URL = "https://api.frankfurter.dev/v2/providers/fbil/rates"
+RBI_URL = "https://www.rbi.org.in/"
+RBI_RATE = re.compile(
+    r"INR / 1 USD\s*</th>\s*<td>\s*:\s*(?P<rate>\d+\.\d+)\s*</td>"
+    r".*?(?<!\*)\(As at [\d.]+ ?[ap]m of (?P<day>[A-Z][a-z]+ \d{1,2}, \d{4})\)"
+    r".*?\(Source : FBIL\)",
+    re.DOTALL,
+)
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -136,4 +145,38 @@ class Fbil(Adapter):
                 rate=r.rate,
             )
             for r in rows
+        ]
+
+
+class RbiFbil(Adapter):
+    """The newest FBIL reference rate, as printed on RBI's home page (ADR-0055). FBIL's own free data, and so
+    the Frankfurter mirror, is about a week late. One day per fetch: the mirror fills missed days."""
+
+    source_id = "rbi_fbil"
+
+    def __init__(self, http: Http) -> None:
+        self.http = http
+
+    def fetch(self, window: Window) -> RawPayload:
+        page = self.http.get(RBI_URL)
+        found = RBI_RATE.search(page.decode("utf-8", errors="replace"))
+        body = found.group(0).encode() if found else page  # the whole page only when its layout changed
+        return RawPayload(self.source_id, datetime.now(UTC), window, body, 200, "html")
+
+    def parse(self, payload: RawPayload) -> list[Observation]:
+        found = RBI_RATE.search(payload.body.decode("utf-8", errors="replace"))
+        if found is None:
+            raise SchemaDrift("RBI home page has no dated USD/INR rate with FBIL as its source")
+        try:
+            day = datetime.strptime(found["day"], "%B %d, %Y").date()
+        except ValueError as exc:
+            raise SchemaDrift(f"RBI rate date {found['day']!r} is not a date") from exc
+        return [
+            FxObs(
+                rate_type="FBIL_REF",
+                underlying_series="FBIL",
+                provider="rbi",
+                valid_at=day,
+                rate=Decimal(found["rate"]),
+            )
         ]

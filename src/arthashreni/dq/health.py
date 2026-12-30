@@ -18,11 +18,12 @@ FRESHNESS: dict[str, tuple[str, Market, str | None]] = {
     "tiingo_eod": ("prices", "XNYS", None),
     "sbi_tt_archive": ("fx_rates", "SBI", "SBI_TT_BUY"),
     "fbil_ref": ("fx_rates", "FBIL", "FBIL_REF"),
+    "rbi_fbil": ("fx_rates", "FBIL", "FBIL_REF"),
     "fbil_manual": ("fx_rates", "FBIL", "FBIL_REF"),
 }
 # `manual_prices` has no publication schedule (it carries any asset's prices): its freshness is judged per
 # asset by `db.as_of`, not per source.
-NETWORK_SOURCES = {"amfi_nav", "sbi_tt_archive", "fbil_ref", "tiingo_eod", "sec_companyfacts",
+NETWORK_SOURCES = {"amfi_nav", "sbi_tt_archive", "fbil_ref", "rbi_fbil", "tiingo_eod", "sec_companyfacts",
                    "rss_rbi", "rss_sebi", "rss_fed"}  # fmt: skip
 # No publication calendar (filings are quarterly, news has no schedule): judged by the age of the last fetch.
 MAX_FETCH_AGE_DAYS = {"sec_companyfacts": 30, "rss_rbi": 3, "rss_sebi": 3, "rss_fed": 3}

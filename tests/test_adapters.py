@@ -230,6 +230,31 @@ def test_fbil_shape_changes_are_schema_drift(body: str) -> None:
         fx.Fbil(None).parse(payload("fbil_ref", body))  # type: ignore[arg-type]
 
 
+def test_rbi_home_page_gives_the_newest_fbil_rate() -> None:
+    page = b"<html><p>Repo rate</p>" + (REC / "rbi_rate_block.html").read_bytes() + b"<p>Lending</p></html>"
+    h, _, _ = http_for(lambda r: httpx.Response(200, content=page))
+    a = fx.RbiFbil(h)
+    got = a.fetch(W)
+    assert b"Repo rate" not in got.body and b"Lending" not in got.body  # only the rate block is kept
+    assert a.parse(got) == [
+        FxObs(rate_type="FBIL_REF", underlying_series="FBIL", provider="rbi", valid_at=date(2026, 12, 30),
+              rate=D("93.6496"))
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [("INR / 1 USD", "INR / 100 USD"), ("93.6496", "-"), ("December 30, 2026", "Decembre 30, 2026"),
+     ("(Source : FBIL)", "(Source : other)"), ("(As at 1.00pm of December 30, 2026)", "")],
+)  # fmt: skip
+def test_rbi_page_changes_are_schema_drift(old: str, new: str) -> None:
+    page = (REC / "rbi_rate_block.html").read_text().replace(old, new)
+    h, _, _ = http_for(lambda r: httpx.Response(200, text=page))
+    a = fx.RbiFbil(h)
+    with pytest.raises(SchemaDrift):
+        a.parse(a.fetch(W))
+
+
 # ---- Tiingo and SEC (hand-built bodies) ---------------------------------------------------------
 
 TIINGO_ROW = {"date": "2026-11-06T00:00:00.000Z", "close": 180.5, "high": 181, "low": 179, "open": 180,
