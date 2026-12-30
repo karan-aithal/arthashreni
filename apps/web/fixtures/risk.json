@@ -195,6 +195,7 @@
       "macro:inflation",
       "macro:oil"
     ],
+    "small": [],
     "total": 30
   },
   "scenarios": [

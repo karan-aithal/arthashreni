@@ -230,6 +230,11 @@ describe("page content matches the API", () => {
     expect(container.textContent).toContain("scenarios, not predictions");
     expect(container.querySelectorAll("table")[1].querySelectorAll("tbody tr").length).toBe(R.scenarios.length);
   });
+  it("risk monitor lists falls of small holdings apart from what drives the level", () => {
+    const small = ["holding_drawdown:Demo Small"];
+    expect(render(<RiskView r={{ ...R, level: { ...R.level, small } }} />).container.textContent).toContain("Falls in small holdingsEach");
+    expect(render(<RiskView r={{ ...R, level: { ...R.level, small: [] } }} />).container.textContent).not.toContain("Falls in small holdings");
+  });
   it("report shows every recommendation number exactly as sent", () => {
     const { container } = render(<ReportView review={V} />);
     const shown = new Set([...container.querySelectorAll<HTMLElement>("[data-value]")].map((e) => e.dataset.value));

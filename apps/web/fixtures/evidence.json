@@ -645,6 +645,7 @@
       ],
       "notes": [
         "level HIGH_RISK",
+        "small",
         "total",
         "drivers",
         "missing",

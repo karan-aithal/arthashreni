@@ -13,6 +13,7 @@ export function RiskView({ r }: { r: Risk }) {
       </dl>
       {r.confidence.reasons.length > 0 && <ul>{r.confidence.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
       {r.level.drivers.length > 0 && (<><h2>What drives the level</h2><ul>{r.level.drivers.map((x) => <li key={x}>{x}</li>)}</ul></>)}
+      {r.level.small.length > 0 && (<><h2>Falls in small holdings</h2><p>Each of these is a small part of your portfolio, so it does not count alone. They count once, together, if the ones that fell far add up to a meaningful share.</p><ul>{r.level.small.map((x) => <li key={x}>{x}</li>)}</ul></>)}
       {r.level.missing.length > 0 && (<><h2>Signals with no data</h2><ul>{r.level.missing.map((x) => <li key={x}>{x}</li>)}</ul></>)}
       <h2>Alerts</h2>
       {r.alerts.length === 0 ? <p>No new alerts.</p> : r.alerts.map((a) => (

@@ -49,7 +49,7 @@ export interface Alert {
 export interface Scenario { id: string; label: string; description: string; note: string; total_inr: M; total_pct: M; per_holding: [string, M][] }
 export interface Risk {
   dataset: string; day: string;
-  level: { level: string; available: number; total: number; drivers: string[]; missing: string[] };
+  level: { level: string; available: number; total: number; drivers: string[]; missing: string[]; small: string[] };
   confidence: { level: string; coverage: string; freshness: string; agreement: string; reasons: string[] };
   signals: { id: string; kind: string; scope: string; subject: string; level: string | null; value: M }[];
   scenarios: Scenario[];

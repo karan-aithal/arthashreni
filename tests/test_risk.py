@@ -1,13 +1,18 @@
 """Risk engine (F2): thresholds with rationale, signals, the four levels, vetoes, scenarios and alerts."""
 
 import textwrap
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from arthashreni.analytics.series import BenchmarkComparison
 from arthashreni.dq.measured import Measured, QualityStatus, missing
+from arthashreni.portfolio import PortfolioReport
+from arthashreni.review import _weights
 from arthashreni.risk.alerts import build_alerts, diff_alerts
 from arthashreni.risk.levels import overall_level, vetoes
 from arthashreni.risk.scenarios import Exposure, run_scenarios
@@ -28,7 +33,7 @@ from arthashreni.risk.signals import (
     top3_signal,
     usdinr_signal,
 )
-from arthashreni.risk.thresholds import Level, Threshold, load, parse
+from arthashreni.risk.thresholds import CONFIG, Level, Threshold, load, parse
 
 D = Decimal
 CFG = load()
@@ -73,6 +78,7 @@ def toml(sig: str, extra: str = "") -> str:
     return textwrap.dedent(f"""
         [level_rules]
         severe_stress_if_severe = 2
+        counts_alone_share = 0.05
         high_risk_if_severe = 1
         high_risk_if_high = 2
         caution_if_high = 1
@@ -263,6 +269,74 @@ def test_band_breaches_count_once() -> None:
     other = overall_level([*band, sig("idx", Level.SEVERE_STRESS)], CFG.rules)
     assert other.level is Level.SEVERE_STRESS  # a different cause adds up
     assert overall_level([sig("band_breach:y", Level.CAUTION, kind="band_breach")], CFG.rules).available == 1
+
+
+def fall(asset: int, level: Level | None) -> Signal:
+    return sig(f"holding_drawdown:{asset}", level, "holding_drawdown", Scope.ASSET, asset)
+
+
+POOL = "holding_drawdown:small holdings together"
+
+
+def test_falls_of_small_holdings_do_not_raise_the_level_alone() -> None:
+    falls = [fall(1, Level.SEVERE_STRESS), fall(2, Level.SEVERE_STRESS), fall(3, Level.NORMAL)]
+    r = overall_level(falls, CFG.rules, {1: D("0.02"), 2: D("0.0299"), 3: D("0.01")})
+    assert r.level is Level.NORMAL and r.at_or_above == {"caution": 0, "high": 0, "severe": 0}
+    assert r.drivers == () and r.small == ("holding_drawdown:1", "holding_drawdown:2")
+    assert (r.available, r.total) == (3, 3)
+
+
+def test_small_falls_that_add_up_count_once_at_the_level_they_reach() -> None:
+    falls = [fall(1, Level.SEVERE_STRESS), fall(2, Level.SEVERE_STRESS), fall(3, Level.HIGH_RISK)]
+    severe = overall_level(falls, CFG.rules, {1: D("0.02"), 2: D("0.03"), 3: D("0.01")})
+    assert severe.level is Level.HIGH_RISK  # one severe signal, not two
+    assert severe.at_or_above == {"caution": 1, "high": 1, "severe": 1} and severe.drivers == (POOL,)
+    high = overall_level(falls, CFG.rules, {1: D("0.01"), 2: D("0.01"), 3: D("0.03")})
+    assert high.at_or_above == {"caution": 1, "high": 1, "severe": 0} and high.level is Level.CAUTION
+    mild = overall_level(
+        [fall(1, Level.CAUTION), fall(2, Level.CAUTION)], CFG.rules, {1: D("0.04"), 2: D("0.01")}
+    )
+    assert mild.at_or_above == {"caution": 1, "high": 0, "severe": 0} and mild.drivers == (POOL,)
+    assert mild.small == ("holding_drawdown:1", "holding_drawdown:2")
+
+
+def test_a_large_holding_or_one_of_unknown_weight_counts_alone() -> None:
+    falls = [fall(1, Level.SEVERE_STRESS), fall(2, Level.SEVERE_STRESS)]
+    for weights in ({1: D("0.05"), 2: D("0.3")}, {1: D("0.05")}, {}, None):
+        r = overall_level(falls, CFG.rules, weights)
+        assert r.level is Level.SEVERE_STRESS and r.small == ()
+        assert r.drivers == ("holding_drawdown:1", "holding_drawdown:2")
+
+
+def test_weights_touch_only_falls_of_holdings_and_zero_turns_the_rule_off() -> None:
+    other = sig("veto", Level.HIGH_RISK, "other", Scope.ASSET, 1)
+    assert overall_level([other], CFG.rules, {1: D("0.01")}).drivers == ("veto",)
+    off = replace(CFG.rules, counts_alone_share=D(0))
+    r = overall_level([fall(1, Level.HIGH_RISK)], off, {1: D("0.001")})
+    assert r.drivers == ("holding_drawdown:1",) and r.at_or_above["high"] == 1
+    assert overall_level([], off, {}).level is Level.NORMAL
+
+
+def test_the_weight_of_a_holding_is_over_all_its_accounts() -> None:
+    def held(asset: int, value: str | None) -> SimpleNamespace:
+        info = SimpleNamespace(asset=SimpleNamespace(id=asset))
+        return SimpleNamespace(
+            position=info, value_inr=m(value, QualityStatus.OK if value else QualityStatus.MISSING)
+        )
+
+    rows = [held(1, "3"), held(1, "3"), held(2, "94"), held(3, None)]
+    report = SimpleNamespace(holdings=rows, totals=SimpleNamespace(value_inr=m("100")))
+    assert _weights(cast(PortfolioReport, report)) == {1: D("0.06"), 2: D("0.94")}
+
+
+@pytest.mark.parametrize("share", ["-0.01", "1.01"])
+def test_the_share_must_be_a_fraction(share: str) -> None:
+    text = CONFIG.read_text().replace("counts_alone_share = 0.05", f"counts_alone_share = {share}")
+    with pytest.raises(ValueError, match="counts_alone_share must be a fraction"):
+        parse(text)
+    for edge in ("0", "1"):
+        ok = CONFIG.read_text().replace("counts_alone_share = 0.05", f"counts_alone_share = {edge}")
+        assert parse(ok).rules.counts_alone_share == D(edge)
 
 
 # ---- market-wide vs asset-specific ---------------------------------------------------------------------

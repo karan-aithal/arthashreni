@@ -18,6 +18,10 @@ high_risk_if_high = 2
 caution_if_high = 1
 caution_if_caution = 2
 rationale = "Counting signals stops one noisy series from raising the level alone; missing signals do not count and are listed."
+# The fall of a holding below this share of the portfolio does not count alone. All such holdings count once
+# together, at the worst level whose fallen holdings add up to this share (ADR-0058). 0 counts every holding alone.
+# 5%: a holding of that size that loses 40% takes 2% off the portfolio; a smaller one barely moves it.
+counts_alone_share = 0.05
 alert_min_level = "HIGH_RISK"  # CAUTION is shown in the daily summary but does not raise an alert
 
 [decline]

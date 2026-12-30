@@ -32,7 +32,7 @@ def save_signals(db: Session, day: date, signals: Sequence[Signal]) -> None:
 def save_level(db: Session, day: date, r: LevelResult) -> None:
     drivers: dict[str, Any] = {
         "at_or_above": r.at_or_above, "available": r.available, "total": r.total,
-        "drivers": list(r.drivers), "missing": list(r.missing),
+        "drivers": list(r.drivers), "missing": list(r.missing), "small": list(r.small),
     }  # fmt: skip
     db.execute(
         text("INSERT INTO risk_levels (as_of, level, drivers) VALUES (:d, :l, CAST(:j AS jsonb))"),

@@ -42,6 +42,7 @@ class Rules:
     market_wide_ratio: Decimal
     asset_specific_ratio: Decimal
     min_correlation: Decimal
+    counts_alone_share: Decimal
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,10 @@ def parse(text: str) -> Config:
         _d(dc["market_wide_ratio"]),
         _d(dc["asset_specific_ratio"]),
         _d(dc["min_correlation"]),
+        _d(lr["counts_alone_share"]),
     )
+    if not 0 <= rules.counts_alone_share <= 1:
+        raise ValueError("counts_alone_share must be a fraction from 0 to 1")
     return Config(ths, rules)
 
 
