@@ -6,6 +6,7 @@ score and the report, and the asset-specific veto only stops *new* money."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 
 from arthashreni.risk.signals import Decline, Scope, Signal
 from arthashreni.risk.thresholds import Level, Rules
@@ -19,24 +20,54 @@ class LevelResult:
     total: int
     drivers: tuple[str, ...]  # ids of signals at CAUTION or worse
     missing: tuple[str, ...]  # ids with no value
+    small: tuple[str, ...] = ()  # falls of small holdings at CAUTION or worse: shown, never counted alone
 
 
 # Signals of these kinds share one root cause (an overweight class is also an overweight country and currency), so
 # only the worst of each kind counts toward the level; all of them are still shown and stored.
 COLLAPSED_KINDS = frozenset({"band_breach"})
+HOLDING_KIND = "holding_drawdown"
+POOL_ID = f"{HOLDING_KIND}:small holdings together"
 
 
-def overall_level(signals: Sequence[Signal], rules: Rules) -> LevelResult:
+def _pool_level(small: Sequence[tuple[Level, Decimal]], share: Decimal) -> Level:
+    """The worst level at which the small holdings that fell that far add up to `share` of the portfolio."""
+    for level in (Level.SEVERE_STRESS, Level.HIGH_RISK, Level.CAUTION):
+        fallen = [w for lv, w in small if lv >= level]
+        if fallen and sum(fallen) >= share:
+            return level
+    return Level.NORMAL
+
+
+def overall_level(
+    signals: Sequence[Signal], rules: Rules, weights: Mapping[int, Decimal] | None = None
+) -> LevelResult:
+    """`weights` is the share of the portfolio per asset id. The fall of a holding below `counts_alone_share`
+    counts only together with the other small ones (ADR-0058). A holding of unknown weight counts alone."""
+    known = weights or {}
     levelled = [s for s in signals if s.level is not None]
+    small = [
+        s
+        for s in levelled
+        if s.kind == HOLDING_KIND
+        and s.asset_id is not None
+        and known.get(s.asset_id, rules.counts_alone_share) < rules.counts_alone_share
+    ]
+    levelled = [s for s in levelled if s not in small]
+    pool = _pool_level(
+        [(s.level, known[s.asset_id]) for s in small if s.level is not None and s.asset_id is not None],
+        rules.counts_alone_share,
+    )
     for kind in COLLAPSED_KINDS:
         group = [s for s in levelled if s.kind == kind]
         if len(group) > 1:
             worst_one = max(group, key=lambda s: (s.level or Level.NORMAL, s.id))
             levelled = [s for s in levelled if s.kind != kind or s is worst_one]
+    counted = [*(s.level for s in levelled if s.level is not None), pool]
     n = {
-        "caution": sum(s.level >= Level.CAUTION for s in levelled if s.level is not None),
-        "high": sum(s.level >= Level.HIGH_RISK for s in levelled if s.level is not None),
-        "severe": sum(s.level >= Level.SEVERE_STRESS for s in levelled if s.level is not None),
+        "caution": sum(x >= Level.CAUTION for x in counted),
+        "high": sum(x >= Level.HIGH_RISK for x in counted),
+        "severe": sum(x >= Level.SEVERE_STRESS for x in counted),
     }
     if n["severe"] >= rules.severe_stress_if_severe:
         level = Level.SEVERE_STRESS
@@ -49,10 +80,14 @@ def overall_level(signals: Sequence[Signal], rules: Rules) -> LevelResult:
     return LevelResult(
         level,
         n,
-        len(levelled),
+        len(levelled) + len(small),
         len(signals),
-        tuple(s.id for s in levelled if s.level is not None and s.level >= Level.CAUTION),
+        (
+            *(s.id for s in levelled if s.level is not None and s.level >= Level.CAUTION),
+            *((POOL_ID,) if pool >= Level.CAUTION else ()),
+        ),
         tuple(s.id for s in signals if s.level is None),
+        tuple(s.id for s in small if s.level is not None and s.level >= Level.CAUTION),
     )
 
 

@@ -17,7 +17,7 @@ from arthashreni.core.classify import AT_COST_CLASSES
 from arthashreni.core.config import PROJECT_ROOT, Dataset
 from arthashreni.db.as_of import fx_as_of, price_series
 from arthashreni.dq.confidence import Confidence, ConfidenceInput, confidence
-from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, missing, worst
+from arthashreni.dq.measured import Measured, QualityStatus, day_stamp, m_div, m_sum, missing, worst
 from arthashreni.ledger.reconciliation import open_differences
 from arthashreni.policy import store as pstore
 from arthashreni.policy.context import Certainty
@@ -159,6 +159,18 @@ def _context_signals(db: Session, report: PortfolioReport, day: date) -> list[Si
     return signals
 
 
+def _weights(report: PortfolioReport) -> dict[int, Decimal]:
+    """Share of the portfolio per asset, over all its accounts. An asset without a usable value is left out."""
+    ids = {h.position.asset.id for h in report.holdings}
+    shares = {
+        i: m_div(
+            m_sum(h.value_inr for h in report.holdings if h.position.asset.id == i), report.totals.value_inr
+        )
+        for i in ids
+    }
+    return {i: m.value for i, m in shares.items() if m.usable and m.value is not None}
+
+
 def run_risk(
     db: Session, dataset: Dataset, day: date, *, persist: bool = False, report: PortfolioReport | None = None
 ) -> RiskRun:
@@ -200,7 +212,7 @@ def run_risk(
         for a in assets.values()
     ]
     scenarios = run_scenarios(exposures, day)
-    level = overall_level(signals, cfg.rules)
+    level = overall_level(signals, cfg.rules, _weights(report))
     found = vetoes(signals, declines)
     alerts = build_alerts(
         day, signals, declines, values, tuple(s.id for s in scenarios), cfg.rules.alert_min_level

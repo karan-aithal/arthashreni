@@ -141,3 +141,6 @@ def test_the_risk_section_lists_drivers_and_alerts() -> None:
         "- driver: top3_weight\n- driver: fx\n"
         "- alert: Top 3 are 90%; classification uncertain; possible responses: review thesis, hold cash" in md
     )
+    assert "small holdings" not in md
+    small = LevelResult(Level.NORMAL, {"caution": 0, "high": 0, "severe": 0}, 2, 2, (), (), ("a", "b"))
+    assert "- falls in small holdings, not counted alone: 2" in monthly_markdown(rec(), small, [])

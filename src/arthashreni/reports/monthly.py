@@ -72,6 +72,7 @@ def monthly_markdown(
             f"(caution or worse: {level.at_or_above['caution']}, high or worse: {level.at_or_above['high']}, "
             f"severe: {level.at_or_above['severe']}).",
             *[f"- driver: {d}" for d in level.drivers],
+            *([f"- falls in small holdings, not counted alone: {len(level.small)}"] if level.small else []),
             *[
                 f"- alert: {a.what}; classification {a.classification}; possible responses: {', '.join(a.responses)}"
                 for a in alerts

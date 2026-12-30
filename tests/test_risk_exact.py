@@ -53,6 +53,7 @@ def mm(
 RULES = """
 [level_rules]
 severe_stress_if_severe = 5
+counts_alone_share = 0.05
 high_risk_if_severe = 4
 high_risk_if_high = 3
 caution_if_high = 2
@@ -92,7 +93,7 @@ def test_parse_builds_every_field() -> None:
             "a": Threshold("a", "pct", "above", D(1), D(2), D(3), "why a", True),
             "b": Threshold("b", "months", "below", D(6), D(3), D(1), "why b", False),
         },
-        Rules(5, 4, 3, 2, 1, Level.CAUTION, D("0.7"), D("0.2"), D("0.4")),
+        Rules(5, 4, 3, 2, 1, Level.CAUTION, D("0.7"), D("0.2"), D("0.4"), D("0.05")),
     )
 
 
